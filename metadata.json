@@ -1,0 +1,6 @@
+{
+  "name": "Graph Lab",
+  "description": "Precision 2D function plotting, expression evaluation, physics mechanics simulations, and reproducible saved math projects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

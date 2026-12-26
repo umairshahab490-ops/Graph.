@@ -31,8 +31,11 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.outlined.Splitscreen
+import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +73,10 @@ fun HomeLabScreen(
     onToggleAngleMode: () -> Unit,
     onCycleThemeMode: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenScanner: () -> Unit,
     onOpenPreset: (String) -> Unit,
+    onOpen3DStudio: () -> Unit,
+    onOpenUnifiedStudio: () -> Unit,
     onOpenPhysicsLab: () -> Unit,
     onOpenCalculator: () -> Unit,
     onOpenLearn: () -> Unit,
@@ -288,7 +294,7 @@ fun HomeLabScreen(
                             }
                         }
 
-                        // Footer: Preset chips + Open Studio primary button
+                        // Footer: Preset chips + Scan & Open buttons
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -299,7 +305,7 @@ fun HomeLabScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 PresetChip(
-                                    label = "x^2",
+                                    label = "x²",
                                     onClick = { onOpenPreset("x^2") },
                                     testTag = "preset_chip_x2",
                                 )
@@ -310,10 +316,19 @@ fun HomeLabScreen(
                                 )
                             }
 
-                            OpenStudioButton(
-                                onClick = onOpenStudio,
-                                modifier = Modifier.testTag("open_studio_button"),
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                HomeScanButton(
+                                    onClick = onOpenScanner,
+                                    modifier = Modifier.testTag("home_scan_button"),
+                                )
+                                OpenStudioButton(
+                                    onClick = onOpenStudio,
+                                    modifier = Modifier.testTag("open_studio_button"),
+                                )
+                            }
                         }
                     }
                 }
@@ -337,6 +352,26 @@ fun HomeLabScreen(
                         .clip(RoundedCornerShape(16.dp)),
                 ) {
                     Column {
+                        ModuleRow(
+                            icon = Icons.Outlined.ViewInAr,
+                            title = stringResource(R.string.module_3d_title),
+                            subtitle = stringResource(R.string.module_3d_subtitle),
+                            badge = "3D",
+                            accented = true,
+                            onClick = onOpen3DStudio,
+                            testTag = "module_row_3d",
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+                        ModuleRow(
+                            icon = Icons.Outlined.Splitscreen,
+                            title = stringResource(R.string.module_unified_title),
+                            subtitle = stringResource(R.string.module_unified_subtitle),
+                            badge = "Split",
+                            accented = true,
+                            onClick = onOpenUnifiedStudio,
+                            testTag = "module_row_unified",
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
                         ModuleRow(
                             icon = Icons.Outlined.Science,
                             title = stringResource(R.string.module_physics_title),
@@ -406,6 +441,42 @@ private fun PresetChip(
 }
 
 @Composable
+private fun HomeScanButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extras = GraphLabThemeExtras.colors
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = extras.surfaceContainer,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.PhotoCamera,
+                contentDescription = stringResource(R.string.cd_scan_equation),
+                tint = colorScheme.onSurface,
+                modifier = Modifier.size(17.dp),
+            )
+            Text(
+                text = stringResource(R.string.action_scan),
+                style = MaterialTheme.typography.labelLarge,
+                color = colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
 private fun OpenStudioButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -433,12 +504,12 @@ private fun OpenStudioButton(
             ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(
-                text = stringResource(R.string.open_studio),
+                text = stringResource(R.string.action_open_short),
                 style = MaterialTheme.typography.labelLarge,
                 color = colorScheme.onPrimary,
             )
@@ -446,7 +517,7 @@ private fun OpenStudioButton(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = stringResource(R.string.cd_open_studio),
                 tint = colorScheme.onPrimary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -458,6 +529,7 @@ private fun ModuleRow(
     title: String,
     subtitle: String,
     badge: String,
+    accented: Boolean = false,
     onClick: () -> Unit,
     testTag: String,
 ) {
@@ -488,7 +560,7 @@ private fun ModuleRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = colorScheme.secondary,
+                    tint = if (accented) colorScheme.primary else colorScheme.secondary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -508,12 +580,12 @@ private fun ModuleRow(
         Spacer(Modifier.width(8.dp))
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = extras.surfaceContainer,
+            color = if (accented) colorScheme.primaryContainer.copy(alpha = 0.14f) else extras.surfaceContainer,
         ) {
             Text(
                 text = badge,
                 style = MaterialTheme.typography.labelSmall,
-                color = colorScheme.onSurfaceVariant,
+                color = if (accented) colorScheme.primary else colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             )
         }

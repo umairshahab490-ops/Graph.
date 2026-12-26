@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -69,18 +70,25 @@ import com.example.R
 import com.example.math.AngleMode
 import com.example.math.ExpressionEngine
 import com.example.math.GraphViewport
-import com.example.math.ParseResult
+import com.example.math.NumberFormatMode
+import com.example.math.ParsedRelation
 import com.example.math.PlotCurve
+import com.example.math.RelationParseResult
+import com.example.math.Render3DStyle
+import com.example.math.ViewDimensionMode
 import com.example.ui.components.InteractiveGraphCanvas
+import com.example.ui.components.Surface3DCanvas
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
+import kotlin.math.roundToInt
 
 @Composable
 fun GraphEditorKeypadScreen(
     curves: List<PlotCurve>,
     viewport: GraphViewport,
     angleMode: AngleMode,
+    numberFormatMode: NumberFormatMode,
     showGrid: Boolean,
     traceEnabled: Boolean,
     traceX: Double,
@@ -89,6 +97,11 @@ fun GraphEditorKeypadScreen(
     paramB: Double,
     canUndo: Boolean,
     canRedo: Boolean,
+    dimMode: ViewDimensionMode,
+    style3D: Render3DStyle,
+    azimuth3D: Float,
+    elevation3D: Float,
+    zoom3D: Float,
     onBack: () -> Unit,
     onOpenProjects: () -> Unit,
     onSaveProject: (title: String, note: String) -> Unit,
@@ -107,6 +120,12 @@ fun GraphEditorKeypadScreen(
     onRemoveCurve: (String) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onDimModeChange: (ViewDimensionMode) -> Unit,
+    onStyle3DChange: (Render3DStyle) -> Unit,
+    onOrbitChange3D: (Float, Float) -> Unit,
+    onZoomChange3D: (Float) -> Unit,
+    onLoad3DSample: () -> Unit,
+    onResetCamera3D: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler { onBack() }
@@ -282,7 +301,7 @@ fun GraphEditorKeypadScreen(
                 }
             }
 
-            // Upper Interactive Graph Canvas with Floating Settings/Inspect button
+            // Upper Interactive Graph Canvas (2D or 3D) with Floating Controls
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -290,38 +309,165 @@ fun GraphEditorKeypadScreen(
                     .heightIn(min = 180.dp)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
-                InteractiveGraphCanvas(
-                    curves = curves,
-                    viewport = viewport,
-                    angleMode = angleMode,
-                    showGrid = showGrid,
-                    traceEnabled = traceEnabled,
-                    traceX = traceX,
-                    selectedCurveId = selectedCurveId,
-                    paramA = paramA,
-                    paramB = paramB,
-                    onViewportChange = onViewportChange,
-                    onTraceXChange = onTraceXChange,
-                    onOpenInspection = onOpenInspection,
-                    onClearTrace = onClearTrace,
-                    onZoomIn = onZoomIn,
-                    onZoomOut = onZoomOut,
-                    onResetView = onResetView,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (dimMode != ViewDimensionMode.MODE_3D) {
+                    InteractiveGraphCanvas(
+                        curves = curves,
+                        viewport = viewport,
+                        angleMode = angleMode,
+                        showGrid = showGrid,
+                        traceEnabled = traceEnabled,
+                        traceX = traceX,
+                        selectedCurveId = selectedCurveId,
+                        paramA = paramA,
+                        paramB = paramB,
+                        numberFormatMode = numberFormatMode,
+                        onViewportChange = onViewportChange,
+                        onTraceXChange = onTraceXChange,
+                        onOpenInspection = onOpenInspection,
+                        onClearTrace = onClearTrace,
+                        onZoomIn = onZoomIn,
+                        onZoomOut = onZoomOut,
+                        onResetView = onResetView,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    val surfaceTarget = remember(curves, selectedCurveId) {
+                        val curve = curves.firstOrNull { it.id == selectedCurveId && it.isVisible && it.expression.isNotBlank() }
+                            ?: curves.firstOrNull { it.isVisible && it.expression.isNotBlank() }
+                        val parsed = curve?.expression?.let { ExpressionEngine.parseRelation(it) }
+                        when (val rel = (parsed as? RelationParseResult.Success)?.relation) {
+                            is ParsedRelation.ZOfXY -> rel.expression
+                            is ParsedRelation.YOfX -> rel.expression
+                            is ParsedRelation.XOfY -> rel.expression
+                            is ParsedRelation.Implicit -> rel.diffExpression
+                            is ParsedRelation.Inequality -> rel.diffExpression
+                            null -> null
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = extras.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                    ) {
+                        Surface3DCanvas(
+                            evalZ = { x, y ->
+                                surfaceTarget?.evaluate(x, angleMode, 0.0, paramA, paramB, y = y) ?: 0.0
+                            },
+                            azimuthDeg = azimuth3D,
+                            elevationDeg = elevation3D,
+                            zoom = zoom3D,
+                            renderStyle = style3D,
+                            onOrbitChange = onOrbitChange3D,
+                            onZoomChange = onZoomChange3D,
+                            domainRadius = 3.2,
+                            gridResolution = 18,
+                            normalizeHeight = false,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("editor_canvas_3d"),
+                        )
+                    }
+
+                    // Bottom floating 3D Angle HUD & Style selector
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = extras.surfaceContainerLowest.copy(alpha = 0.94f),
+                            modifier = Modifier.border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp)),
+                        ) {
+                            Text(
+                                text = "θ = ${azimuth3D.roundToInt()}° · φ = ${elevation3D.roundToInt()}°",
+                                style = MonoSmallStyle,
+                                color = colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(extras.surfaceContainerLowest.copy(alpha = 0.94f))
+                                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+                                .padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Render3DStyle.entries.forEach { st ->
+                                val selected = style3D == st
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (selected) colorScheme.primary else colorScheme.surface.copy(alpha = 0f))
+                                        .clickable { onStyle3DChange(st) }
+                                        .testTag("editor_3d_style_${st.name.lowercase()}")
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = st.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Floating top-left 2D | 3D dimension switcher
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = if (dimMode == ViewDimensionMode.MODE_3D) 10.dp else 54.dp, start = 10.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(extras.surfaceContainerLowest.copy(alpha = 0.95f))
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    listOf(ViewDimensionMode.MODE_2D, ViewDimensionMode.MODE_3D).forEach { mode ->
+                        val selected = dimMode == mode
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) colorScheme.primary else colorScheme.surface.copy(alpha = 0f))
+                                .clickable { onDimModeChange(mode) }
+                                .testTag("editor_dim_${mode.label.lowercase()}")
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
-                    onClick = onOpenInspection,
+                    onClick = if (dimMode == ViewDimensionMode.MODE_3D) onResetCamera3D else onOpenInspection,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 52.dp, end = 6.dp)
+                        .padding(top = if (dimMode == ViewDimensionMode.MODE_3D) 6.dp else 52.dp, end = 6.dp)
                         .clip(CircleShape)
                         .background(extras.surfaceContainerLowest.copy(alpha = 0.92f))
                         .border(1.dp, colorScheme.outlineVariant, CircleShape)
                         .testTag("keypad_canvas_inspect_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Build,
-                        contentDescription = "Inspect curve calculus",
+                        imageVector = if (dimMode == ViewDimensionMode.MODE_3D) Icons.Rounded.CenterFocusStrong else Icons.Outlined.Build,
+                        contentDescription = if (dimMode == ViewDimensionMode.MODE_3D) "Reset 3D camera" else "Inspect curve calculus",
                         tint = colorScheme.onSurface,
                         modifier = Modifier.size(18.dp),
                     )
@@ -342,15 +488,37 @@ fun GraphEditorKeypadScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
-                        onClick = onAddCurve,
-                        modifier = Modifier.testTag("keypad_add_row_button"),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.cd_add_curve),
-                            tint = colorScheme.primary,
-                        )
+                        IconButton(
+                            onClick = onAddCurve,
+                            modifier = Modifier.testTag("keypad_add_row_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.cd_add_curve),
+                                tint = colorScheme.primary,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = extras.surfaceContainerLowest,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(onClick = onLoad3DSample)
+                                .testTag("keypad_3d_sample_button"),
+                        ) {
+                            Text(
+                                text = "z = sin(x)cos(y)",
+                                style = MonoSmallStyle,
+                                color = colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -419,7 +587,7 @@ fun GraphEditorKeypadScreen(
                         val parseError = if (curve.expression.isBlank()) {
                             null
                         } else {
-                            (ExpressionEngine.parse(curve.expression) as? ParseResult.Error)?.message
+                            (ExpressionEngine.parseRelation(curve.expression) as? RelationParseResult.Error)?.message
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

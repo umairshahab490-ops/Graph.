@@ -56,8 +56,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.math.ExpressionEngine
+import com.example.math.NumberFormatMode
 import com.example.math.PhysicsMode
 import com.example.math.UnitSystem
+import com.example.ui.components.NumberFormatToggle
+import com.example.ui.components.PhysicsFormulaGrapherCard
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
@@ -72,6 +75,8 @@ import kotlin.math.sqrt
 
 @Composable
 fun PhysicsLabScreen(
+    numberFormatMode: NumberFormatMode,
+    onNumberFormatChange: (NumberFormatMode) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -316,8 +321,16 @@ fun PhysicsLabScreen(
                                 shape = RoundedCornerShape(999.dp),
                                 color = extras.surfaceContainer,
                             ) {
+                                val timeStr = ExpressionEngine.formatValue(
+                                    value = simTimeSec,
+                                    formatMode = numberFormatMode,
+                                    decimals = 2,
+                                    fixedDecimals = true,
+                                    maxDenominator = 16,
+                                    maxError = 0.03,
+                                )
                                 Text(
-                                    text = "t = ${ExpressionEngine.formatNumber(simTimeSec, 2)} s",
+                                    text = "t = $timeStr s",
                                     style = MonoSmallStyle,
                                     color = colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -509,42 +522,94 @@ fun PhysicsLabScreen(
                     }
                 }
 
-                // Live Telemetry Readout Grid (3-col for Projectile matching Stitch)
-                if (mode == PhysicsMode.PROJECTILE) {
+                // Live Telemetry Readout Grid (Header + 3-col tiles matching Stitch)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MetricTile(
-                            label = "Range (R)",
-                            value = "${ExpressionEngine.formatNumber(rangeM * distFactor, 1)} $distUnit",
-                            valueColor = colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
+                        Text(
+                            text = "Telemetry",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
                         )
-                        MetricTile(
-                            label = "Peak (H)",
-                            value = "${ExpressionEngine.formatNumber(maxHeightM * distFactor, 1)} $distUnit",
-                            valueColor = colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MetricTile(
-                            label = "Flight (T)",
-                            value = "${ExpressionEngine.formatNumber(timeOfFlight, 2)} s",
-                            valueColor = colorScheme.tertiary,
-                            modifier = Modifier.weight(1f),
+                        NumberFormatToggle(
+                            mode = numberFormatMode,
+                            onModeChange = onNumberFormatChange,
+                            testTagPrefix = "physics_format",
                         )
                     }
-                } else {
-                    val period = (2.0 * PI) / omega
-                    val freq = omega / (2.0 * PI)
-                    val qFactor = if (damping > 0.01f) omega / (2.0 * damping) else Double.POSITIVE_INFINITY
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MetricTile("Period (T)", "${ExpressionEngine.formatNumber(period, 2)} s", colorScheme.onSurface, Modifier.weight(1f))
-                        MetricTile("Freq (f)", "${ExpressionEngine.formatNumber(freq, 2)} Hz", colorScheme.primary, Modifier.weight(1f))
-                        MetricTile("Q Factor", if (qFactor.isFinite()) ExpressionEngine.formatNumber(qFactor, 1) else "∞", colorScheme.tertiary, Modifier.weight(1f))
+
+                    if (mode == PhysicsMode.PROJECTILE) {
+                        val rangeStr = ExpressionEngine.formatValue(
+                            value = rangeM * distFactor,
+                            formatMode = numberFormatMode,
+                            decimals = 1,
+                            fixedDecimals = true,
+                            maxDenominator = 16,
+                            maxError = 0.03,
+                        )
+                        val peakStr = ExpressionEngine.formatValue(
+                            value = maxHeightM * distFactor,
+                            formatMode = numberFormatMode,
+                            decimals = 1,
+                            fixedDecimals = true,
+                            maxDenominator = 16,
+                            maxError = 0.03,
+                        )
+                        val flightStr = ExpressionEngine.formatValue(
+                            value = timeOfFlight,
+                            formatMode = numberFormatMode,
+                            decimals = 2,
+                            fixedDecimals = true,
+                            maxDenominator = 16,
+                            maxError = 0.03,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MetricTile(
+                                label = "Range (R)",
+                                value = "$rangeStr $distUnit",
+                                valueColor = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MetricTile(
+                                label = "Peak (H)",
+                                value = "$peakStr $distUnit",
+                                valueColor = colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MetricTile(
+                                label = "Flight (T)",
+                                value = "$flightStr s",
+                                valueColor = colorScheme.tertiary,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        val period = (2.0 * PI) / omega
+                        val freq = omega / (2.0 * PI)
+                        val qFactor = if (damping > 0.01f) omega / (2.0 * damping) else Double.POSITIVE_INFINITY
+                        val periodStr = ExpressionEngine.formatValue(period, numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)
+                        val freqStr = ExpressionEngine.formatValue(freq, numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)
+                        val qStr = if (qFactor.isFinite()) {
+                            ExpressionEngine.formatValue(qFactor, numberFormatMode, decimals = 1, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)
+                        } else {
+                            "∞"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MetricTile("Period (T)", "$periodStr s", colorScheme.onSurface, Modifier.weight(1f))
+                            MetricTile("Freq (f)", "$freqStr Hz", colorScheme.primary, Modifier.weight(1f))
+                            MetricTile("Q Factor", qStr, colorScheme.tertiary, Modifier.weight(1f))
+                        }
                     }
                 }
 
@@ -583,7 +648,7 @@ fun PhysicsLabScreen(
                                 ) {
                                     ParameterSlider(
                                         label = "Launch Speed (v₀)",
-                                        valueText = "${ExpressionEngine.formatNumber(velocityMps * distFactor, 1)} $velUnit",
+                                        valueText = "${ExpressionEngine.formatValue(velocityMps * distFactor, numberFormatMode, decimals = 1, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} $velUnit",
                                         value = velocityMps,
                                         range = 5f..40f,
                                         onValueChange = {
@@ -599,7 +664,7 @@ fun PhysicsLabScreen(
                                 ) {
                                     ParameterSlider(
                                         label = "Launch Angle (θ)",
-                                        valueText = "${ExpressionEngine.formatNumber(angleDeg.toDouble(), 1)}°",
+                                        valueText = "${ExpressionEngine.formatValue(angleDeg.toDouble(), numberFormatMode, decimals = 1, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)}°",
                                         value = angleDeg,
                                         range = 10f..85f,
                                         onValueChange = {
@@ -624,7 +689,7 @@ fun PhysicsLabScreen(
                                             color = colorScheme.onSurface,
                                         )
                                         Text(
-                                            text = "${ExpressionEngine.formatNumber(gravityMps2 * distFactor, 2)} $distUnit/s²",
+                                            text = "${ExpressionEngine.formatValue(gravityMps2 * distFactor, numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} $distUnit/s²",
                                             style = MonoSmallStyle,
                                             color = colorScheme.onSurfaceVariant,
                                         )
@@ -665,7 +730,7 @@ fun PhysicsLabScreen(
                                 ) {
                                     ParameterSlider(
                                         label = "Amplitude (A)",
-                                        valueText = "${ExpressionEngine.formatNumber(amplitude * distFactor, 2)} $distUnit",
+                                        valueText = "${ExpressionEngine.formatValue(amplitude * distFactor, numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} $distUnit",
                                         value = amplitude,
                                         range = 0.5f..3.0f,
                                         onValueChange = {
@@ -675,7 +740,7 @@ fun PhysicsLabScreen(
                                     )
                                     ParameterSlider(
                                         label = "Angular Freq (ω)",
-                                        valueText = "${ExpressionEngine.formatNumber(omega.toDouble(), 2)} rad/s",
+                                        valueText = "${ExpressionEngine.formatValue(omega.toDouble(), numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} rad/s",
                                         value = omega,
                                         range = 1.0f..8.0f,
                                         onValueChange = {
@@ -685,7 +750,7 @@ fun PhysicsLabScreen(
                                     )
                                     ParameterSlider(
                                         label = "Damping (γ)",
-                                        valueText = "${ExpressionEngine.formatNumber(damping.toDouble(), 2)} s⁻¹",
+                                        valueText = "${ExpressionEngine.formatValue(damping.toDouble(), numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} s⁻¹",
                                         value = damping,
                                         range = 0f..0.8f,
                                         onValueChange = {
@@ -698,6 +763,13 @@ fun PhysicsLabScreen(
                         }
                     }
                 }
+
+                // Physics Formula Plotter & Dynamic 2D/3D Graph
+                PhysicsFormulaGrapherCard(
+                    velocityMps = velocityMps,
+                    angleDeg = angleDeg,
+                    gravityMps2 = gravityMps2,
+                )
 
                 // Governing Equations Card
                 Surface(

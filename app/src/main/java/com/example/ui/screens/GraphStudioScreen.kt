@@ -22,12 +22,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Timeline
@@ -68,6 +71,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.math.AngleMode
@@ -76,10 +80,13 @@ import com.example.math.ExportFormat
 import com.example.math.ExportJobState
 import com.example.math.ExpressionEngine
 import com.example.math.GraphViewport
-import com.example.math.ParseResult
+import com.example.math.NumberFormatMode
 import com.example.math.PlotCurve
+import com.example.math.RelationParseResult
 import com.example.math.ThemeMode
 import com.example.ui.components.InteractiveGraphCanvas
+import com.example.ui.components.NumberFormatToggle
+import com.example.ui.components.formatMathAnnotatedString
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
@@ -90,6 +97,7 @@ fun GraphStudioScreen(
     curves: List<PlotCurve>,
     viewport: GraphViewport,
     angleMode: AngleMode,
+    numberFormatMode: NumberFormatMode,
     themeMode: ThemeMode,
     isDarkTheme: Boolean,
     showGrid: Boolean,
@@ -104,6 +112,7 @@ fun GraphStudioScreen(
     isAnalyzing: Boolean,
     exportJobState: ExportJobState,
     onToggleAngleMode: () -> Unit,
+    onNumberFormatChange: (NumberFormatMode) -> Unit,
     onCycleThemeMode: () -> Unit,
     onToggleGrid: () -> Unit,
     onToggleTrace: () -> Unit,
@@ -126,6 +135,7 @@ fun GraphStudioScreen(
     onToggleParamBAnimation: () -> Unit,
     onOpenInspection: () -> Unit,
     onOpenKeypad: () -> Unit,
+    onOpenScanner: () -> Unit,
     onSaveProject: (title: String, note: String) -> Unit,
     onAnalyzeCurve: () -> Unit,
     onStartExport: (ExportFormat) -> Unit,
@@ -138,6 +148,8 @@ fun GraphStudioScreen(
     var showSaveDialog by remember { mutableStateOf(false) }
     var showAnalysisSheet by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showInlineKeyboard by remember { mutableStateOf(false) }
+    val selectedCurve = curves.firstOrNull { it.id == selectedCurveId } ?: curves.firstOrNull()
 
     val quickTokens = remember {
         listOf(
@@ -295,6 +307,7 @@ fun GraphStudioScreen(
                 selectedCurveId = selectedCurveId,
                 paramA = paramA,
                 paramB = paramB,
+                numberFormatMode = numberFormatMode,
                 onViewportChange = onViewportChange,
                 onTraceXChange = onTraceXChange,
                 onOpenInspection = onOpenInspection,
@@ -312,10 +325,120 @@ fun GraphStudioScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 280.dp)
+                    .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Expressions section header with Scan, Keypad & Add f(x)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Expressions",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = extras.surfaceContainerLowest,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(onClick = onOpenScanner)
+                                .testTag("studio_scan_button"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoCamera,
+                                    contentDescription = stringResource(R.string.cd_scan_equation),
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.action_scan),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurface,
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (showInlineKeyboard) colorScheme.primaryContainer.copy(alpha = 0.14f) else extras.surfaceContainerLowest,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .border(
+                                    1.dp,
+                                    if (showInlineKeyboard) colorScheme.primary else colorScheme.outlineVariant,
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showInlineKeyboard = !showInlineKeyboard }
+                                .testTag("studio_inline_keypad_toggle"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Keyboard,
+                                    contentDescription = "Toggle equation keyboard",
+                                    tint = if (showInlineKeyboard) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.action_keypad),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (showInlineKeyboard) colorScheme.primary else colorScheme.onSurface,
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = extras.surfaceContainerLowest,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(onClick = onAddCurve)
+                                .testTag("studio_header_add_curve"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = stringResource(R.string.cd_add_curve),
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Add",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Curve Expressions List
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -331,7 +454,7 @@ fun GraphStudioScreen(
                             val parseError = if (curve.expression.isBlank()) {
                                 null
                             } else {
-                                (ExpressionEngine.parse(curve.expression) as? ParseResult.Error)?.message
+                                (ExpressionEngine.parseRelation(curve.expression) as? RelationParseResult.Error)?.message
                             }
                             val curveColor = extras.plotPalette[curve.colorIndex.mod(extras.plotPalette.size)]
 
@@ -437,6 +560,43 @@ fun GraphStudioScreen(
                             }
                         }
 
+                        // Live Formatted Math Preview Strip
+                        if (selectedCurve != null) {
+                            val rawPreview = if (selectedCurve.expression.contains("=") ||
+                                selectedCurve.expression.contains("<") ||
+                                selectedCurve.expression.contains(">")
+                            ) {
+                                selectedCurve.expression
+                            } else {
+                                "${selectedCurve.label} = ${selectedCurve.expression.ifBlank { "…" }}"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(extras.surfaceContainer.copy(alpha = 0.65f))
+                                    .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Preview",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = formatMathAnnotatedString(rawPreview),
+                                    style = MonoSmallStyle,
+                                    color = colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
                         // Add Curve row
                         Row(
                             modifier = Modifier
@@ -468,7 +628,23 @@ fun GraphStudioScreen(
                     }
                 }
 
-                // Parameter Sliders Card (matching Stitch 2D Graph Studio)
+                // Inline 29-Key Equation Keyboard (toggleable from Expressions header)
+                if (showInlineKeyboard && selectedCurve != null) {
+                    StudioInlineEquationKeyboard(
+                        onInsert = onAppendToken,
+                        onBackspace = {
+                            if (selectedCurve.expression.isNotEmpty()) {
+                                onUpdateCurveExpression(selectedCurve.id, selectedCurve.expression.dropLast(1))
+                            }
+                        },
+                        onClear = {
+                            onUpdateCurveExpression(selectedCurve.id, "")
+                        },
+                        onDone = { showInlineKeyboard = false },
+                    )
+                }
+
+                // Parameter Sliders Card with Dec/Frac toggle
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = extras.surfaceContainerLowest,
@@ -477,12 +653,29 @@ fun GraphStudioScreen(
                         .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Parameters",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            NumberFormatToggle(
+                                mode = numberFormatMode,
+                                onModeChange = onNumberFormatChange,
+                                testTagPrefix = "studio_format",
+                            )
+                        }
                         StudioParameterSliderRow(
                             name = "a",
                             value = paramA,
+                            valueText = ExpressionEngine.formatValue(paramA, numberFormatMode, decimals = 2),
                             range = -3f..3f,
                             isPlaying = paramAAnimating,
                             onValueChange = onParamAChange,
@@ -493,6 +686,7 @@ fun GraphStudioScreen(
                         StudioParameterSliderRow(
                             name = "b",
                             value = paramB,
+                            valueText = ExpressionEngine.formatValue(paramB, numberFormatMode, decimals = 2),
                             range = 0.2f..4f,
                             isPlaying = paramBAnimating,
                             onValueChange = onParamBChange,
@@ -577,9 +771,142 @@ fun GraphStudioScreen(
 }
 
 @Composable
+private fun StudioInlineEquationKeyboard(
+    onInsert: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extras = GraphLabThemeExtras.colors
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = extras.surfaceContainerLowest,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("y" to "y", "xʸ" to "^(", "eˣ" to "exp(", "ln" to "ln(", "log" to "log(", "tan" to "tan(").forEach { (d, t) ->
+                    StudioKbKey(d, Modifier.weight(1f), accent = d == "y") { onInsert(t) }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("|x|" to "abs(", "(" to "(", ")" to ")", "=" to "=", "≤" to "<=", "≥" to ">=").forEach { (d, t) ->
+                    StudioKbKey(d, Modifier.weight(1f), outlined = true) { onInsert(t) }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                StudioKbKey("7", Modifier.weight(1f), numeric = true) { onInsert("7") }
+                StudioKbKey("8", Modifier.weight(1f), numeric = true) { onInsert("8") }
+                StudioKbKey("9", Modifier.weight(1f), numeric = true) { onInsert("9") }
+                StudioKbKey("÷", Modifier.weight(1f)) { onInsert("/") }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = extras.surfaceContainer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onBackspace)
+                        .testTag("studio_inline_kb_backspace"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                            contentDescription = "Backspace",
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                StudioKbKey("4", Modifier.weight(1f), numeric = true) { onInsert("4") }
+                StudioKbKey("5", Modifier.weight(1f), numeric = true) { onInsert("5") }
+                StudioKbKey("6", Modifier.weight(1f), numeric = true) { onInsert("6") }
+                StudioKbKey("×", Modifier.weight(1f)) { onInsert("*") }
+                StudioKbKey("AC", Modifier.weight(1f), errorAccent = true) { onClear() }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                StudioKbKey("1", Modifier.weight(1f), numeric = true) { onInsert("1") }
+                StudioKbKey("2", Modifier.weight(1f), numeric = true) { onInsert("2") }
+                StudioKbKey("3", Modifier.weight(1f), numeric = true) { onInsert("3") }
+                StudioKbKey("−", Modifier.weight(1f)) { onInsert("-") }
+                StudioKbKey("+", Modifier.weight(1f)) { onInsert("+") }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                StudioKbKey("0", Modifier.weight(2f), numeric = true) { onInsert("0") }
+                StudioKbKey(".", Modifier.weight(1f), numeric = true) { onInsert(".") }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = colorScheme.primary,
+                    modifier = Modifier
+                        .weight(2f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onDone)
+                        .testTag("studio_inline_kb_done"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Text("Done", style = MaterialTheme.typography.labelSmall, color = colorScheme.onPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioKbKey(
+    label: String,
+    modifier: Modifier = Modifier,
+    numeric: Boolean = false,
+    outlined: Boolean = false,
+    accent: Boolean = false,
+    errorAccent: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extras = GraphLabThemeExtras.colors
+    val bg = when {
+        numeric -> extras.surfaceContainerLowest
+        outlined -> extras.surfaceContainerLow
+        else -> extras.surfaceContainer
+    }
+    val fg = when {
+        errorAccent -> colorScheme.error
+        accent -> colorScheme.primary
+        else -> colorScheme.onSurface
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .then(
+                if (numeric || outlined) Modifier.border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                else Modifier
+            )
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+            Text(text = label, style = MonoSmallStyle, color = fg, maxLines = 1)
+        }
+    }
+}
+
+@Composable
 private fun StudioParameterSliderRow(
     name: String,
     value: Double,
+    valueText: String,
     range: ClosedFloatingPointRange<Float>,
     isPlaying: Boolean,
     onValueChange: (Double) -> Unit,
@@ -627,10 +954,10 @@ private fun StudioParameterSliderRow(
                 .testTag(sliderTag),
         )
         Text(
-            text = ExpressionEngine.formatNumber(value, 2),
+            text = valueText,
             style = MonoSmallStyle,
             color = colorScheme.primary,
-            modifier = Modifier.width(44.dp),
+            modifier = Modifier.width(52.dp),
             textAlign = TextAlign.End,
         )
     }

@@ -1,0 +1,609 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inspection Detail</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#004E9F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0066CC',
+        'light-on-primary-container': '#DFE8FF',
+        'light-secondary': '#495F87',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#B9CFFD',
+        'light-on-secondary-container': '#425880',
+        'light-tertiary': '#883700',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#AF4900',
+        'light-on-tertiary-container': '#FFE3D6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#191C22',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#D8D9E2',
+        'light-surface-bright': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FC',
+        'light-surface-container': '#ECEDF6',
+        'light-surface-container-high': '#E6E8F1',
+        'light-surface-container-highest': '#E1E2EB',
+        'light-on-surface': '#191C22',
+        'light-surface-variant': '#DEE2F1',
+        'light-on-surface-variant': '#414753',
+        'light-outline': '#727784',
+        'light-outline-variant': '#C1C6D5',
+        'light-inverse-surface': '#2E3037',
+        'light-inverse-on-surface': '#EFF0F9',
+        'light-inverse-primary': '#AAC7FF',
+        'dark-primary': '#AAC7FF',
+        'dark-on-primary': '#002F65',
+        'dark-primary-container': '#0066CC',
+        'dark-on-primary-container': '#DFE8FF',
+        'dark-secondary': '#B0C7F5',
+        'dark-on-secondary': '#183055',
+        'dark-secondary-container': '#334970',
+        'dark-on-secondary-container': '#A2B9E6',
+        'dark-tertiary': '#FFB692',
+        'dark-on-tertiary': '#562000',
+        'dark-tertiary-container': '#AF4900',
+        'dark-on-tertiary-container': '#FFE3D6',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#10131A',
+        'dark-on-background': '#E1E2EB',
+        'dark-surface': '#10131A',
+        'dark-surface-dim': '#10131A',
+        'dark-surface-bright': '#363940',
+        'dark-surface-container-lowest': '#0B0E14',
+        'dark-surface-container-low': '#191C22',
+        'dark-surface-container': '#1D2026',
+        'dark-surface-container-high': '#272A31',
+        'dark-surface-container-highest': '#32353C',
+        'dark-on-surface': '#E1E2EB',
+        'dark-surface-variant': '#414753',
+        'dark-on-surface-variant': '#C1C6D5',
+        'dark-outline': '#8B919E',
+        'dark-outline-variant': '#414753',
+        'dark-inverse-surface': '#E1E2EB',
+        'dark-inverse-on-surface': '#2E3037',
+        'dark-inverse-primary': '#005CBA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '22px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'sheet-enter': '240ms',
+        'sheet-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'sheet-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      height: 24px;
+    }
+    input[type="range"]:focus { outline: none; }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #C1C6D5;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      margin-top: -7px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 3px solid #004E9F;
+      box-shadow: 0 1px 4px rgba(25, 28, 34, 0.24);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.1); }
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #C1C6D5;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 3px solid #004E9F;
+      box-shadow: 0 1px 4px rgba(25, 28, 34, 0.24);
+    }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-background" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Compact iOS Navigation Header -->
+    <header class="px-gutter-md py-gutter-sm bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm sticky top-0 z-20">
+      <div class="flex items-center gap-gutter-xs">
+        <!-- COMPONENT: button-icon -->
+        <a href="../graph-studio/GraphStudio.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to 2D Graph Studio" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-[18px]">arrow_back_ios_new</span>
+        </a>
+        <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+          Inspection Detail
+        </h1>
+      </div>
+
+      <!-- COMPONENT: tabs-horizontal -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+        <div role="tablist" aria-label="Angle mode" class="inline-flex items-center p-gutter-xs rounded-full bg-light-surface-container">
+          <button role="tab" id="tab-rad" aria-selected="true" aria-controls="panel-rad" tabindex="0" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">RAD</span>
+          </button>
+          <button role="tab" id="tab-deg" aria-selected="false" aria-controls="panel-deg" tabindex="-1" class="px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">DEG</span>
+          </button>
+        </div>
+        <div role="tabpanel" id="panel-rad" aria-labelledby="tab-rad" tabindex="0" class="hidden"></div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-xl">
+
+      <!-- Local Neighborhood Zoom & Tangent Card -->
+      <section aria-labelledby="zoom-section-title" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between px-gutter-xs">
+          <h2 id="zoom-section-title" data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant">
+            Local Neighborhood
+          </h2>
+          <div class="flex items-center gap-gutter-xs">
+            <span class="w-2.5 h-2.5 rounded-full bg-light-primary"></span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface">f(x) = sin(x)</span>
+          </div>
+        </div>
+
+        <article class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <div class="relative w-full h-44 rounded-md bg-light-surface-container-low border border-light-outline-variant overflow-hidden">
+            <canvas id="inspection-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+            <div class="absolute top-2.5 left-2.5 px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest/90 border border-light-outline-variant flex items-center gap-gutter-xs">
+              <span class="w-2 h-2 rounded-full bg-light-tertiary"></span>
+              <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface">Tangent &amp; Point</span>
+            </div>
+          </div>
+
+          <!-- Interactive Point Scrubber -->
+          <label class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant">Scrub x-coordinate</span>
+              <span id="scrubber-value" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-primary">x = 1.5708</span>
+            </div>
+            <input id="x-scrubber" type="range" min="-3.1416" max="6.2832" step="0.01" value="1.5708" class="w-full accent-light-primary cursor-pointer">
+          </label>
+        </article>
+      </section>
+
+      <!-- Calculus & Coordinate Readout Grid -->
+      <section aria-labelledby="metrics-title" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm px-gutter-xs">
+          <h2 id="metrics-title" data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant">
+            Point Analysis
+          </h2>
+          <div role="tablist" aria-label="Output value format" class="inline-flex items-center p-0.5 rounded-full bg-light-surface-container">
+            <button type="button" role="tab" data-num-format="dec" aria-selected="true" class="fmt-tab px-2 py-0.5 rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm font-body text-[11px] font-medium transition-colors duration-state-change">Dec</button>
+            <button type="button" role="tab" data-num-format="frac" aria-selected="false" class="fmt-tab px-2 py-0.5 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors duration-state-change">Frac</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-md">
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Coordinate x</span>
+            <span id="val-x" data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-on-surface">1.5708</span>
+            <span id="note-x" data-design-text-token="label-sm" class="font-body text-label-sm text-light-primary">Radians (π/2)</span>
+          </div>
+
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Value f(x)</span>
+            <span id="val-y" data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-on-surface">1.0000</span>
+            <span id="note-y" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Local maximum</span>
+          </div>
+
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Derivative f&#39;(x)</span>
+            <span id="val-dy" data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-on-surface">0.0000</span>
+            <span id="note-dy" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Horizontal tangent</span>
+          </div>
+
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Curvature f&#39;&#39;(x)</span>
+            <span id="val-d2y" data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-on-surface">-1.0000</span>
+            <span id="note-d2y" data-design-text-token="label-sm" class="font-body text-label-sm text-light-tertiary">Concave down</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Notable Features (iOS Grouped Inset List) -->
+      <section aria-labelledby="features-title" class="flex flex-col gap-gutter-sm">
+        <h2 id="features-title" data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant px-gutter-xs">
+          Notable Curve Features
+        </h2>
+
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant divide-y divide-light-outline-variant overflow-hidden">
+          <div class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex flex-col">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Nearest Root</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">x-axis intercept (y = 0)</span>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface">x = 3.1416</span>
+          </div>
+
+          <div class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex flex-col">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Intersection g(x)</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">sin(x) = 0.35·x</span>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-tertiary">x = 2.2389</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sampled Neighborhood Table -->
+      <section aria-labelledby="table-title" class="flex flex-col gap-gutter-sm">
+        <h2 id="table-title" data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant px-gutter-xs">
+          Sampled Values
+        </h2>
+
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+              <tr>
+                <th data-design-text-token="label-sm" class="px-gutter-lg py-gutter-sm font-body text-label-sm text-light-on-surface-variant">x</th>
+                <th data-design-text-token="label-sm" class="px-gutter-lg py-gutter-sm font-body text-label-sm text-light-on-surface-variant">f(x)</th>
+                <th data-design-text-token="label-sm" class="px-gutter-lg py-gutter-sm font-body text-label-sm text-light-on-surface-variant">g(x)</th>
+              </tr>
+            </thead>
+            <tbody id="sample-rows" class="divide-y divide-light-outline-variant font-mono text-mono-sm tabular-nums">
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Diagnostics Footer -->
+      <footer class="px-gutter-xs pb-gutter-lg flex items-center justify-between text-light-on-surface-variant">
+        <span data-design-text-token="label-sm" class="font-body text-label-sm">1 branch · 520 samples</span>
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">1.4 ms</span>
+      </footer>
+
+    </main>
+
+    <!-- Bottom iOS Tab Bar -->
+    <nav aria-label="Primary navigation" class="bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-sm py-gutter-sm">
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Primary navigation" class="grid grid-cols-5 items-center">
+          <a href="../home/Home.html" role="tab" id="tab-home" aria-selected="false" aria-controls="panel-home" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Lab</span>
+          </a>
+          <a href="../graph-studio/GraphStudio.html" role="tab" id="tab-graph" aria-selected="true" aria-controls="panel-graph" tabindex="0" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">show_chart</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Graph</span>
+          </a>
+          <a href="../physics-lab/PhysicsLab.html" role="tab" id="tab-physics" aria-selected="false" aria-controls="panel-physics" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">science</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Physics</span>
+          </a>
+          <a href="../calculator/Calculator.html" role="tab" id="tab-calc" aria-selected="false" aria-controls="panel-calc" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">calculate</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Calc</span>
+          </a>
+          <a href="../my-projects/MyProjects.html" role="tab" id="tab-projects" aria-selected="false" aria-controls="panel-projects" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">folder</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Projects</span>
+          </a>
+        </div>
+        <div role="tabpanel" id="panel-graph" aria-labelledby="tab-graph" tabindex="0" class="hidden"></div>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('inspection-canvas');
+      const ctx = canvas.getContext('2d');
+      const scrubber = document.getElementById('x-scrubber');
+      const scrubberValue = document.getElementById('scrubber-value');
+      const valX = document.getElementById('val-x');
+      const noteX = document.getElementById('note-x');
+      const valY = document.getElementById('val-y');
+      const noteY = document.getElementById('note-y');
+      const valDy = document.getElementById('val-dy');
+      const noteDy = document.getElementById('note-dy');
+      const valD2y = document.getElementById('val-d2y');
+      const noteD2y = document.getElementById('note-d2y');
+      const sampleRows = document.getElementById('sample-rows');
+      const tabRad = document.getElementById('tab-rad');
+      const tabDeg = document.getElementById('tab-deg');
+
+      let angleMode = 'RAD';
+      let numFormat = 'dec';
+      let currentX = Math.PI / 2;
+
+      function fmtNum(val, allowPi, decimals) {
+        if (!Number.isFinite(val)) return String(val);
+        if (numFormat === 'dec') return val.toFixed(decimals);
+        if (Math.abs(val) < 1e-6) return '0';
+        if (allowPi && angleMode === 'RAD') {
+          for (const d of [1, 2, 3, 4, 6]) {
+            const k = Math.round((val * d) / Math.PI);
+            if (k !== 0 && Math.abs(val - (k * Math.PI) / d) < 0.012) {
+              const sign = k < 0 ? '-' : '';
+              const ak = Math.abs(k);
+              const numStr = ak === 1 ? 'π' : `${ak}π`;
+              return d === 1 ? `${sign}${numStr}` : `${sign}${numStr}/${d}`;
+            }
+          }
+        }
+        const sign = val < 0 ? '-' : '';
+        const abs = Math.abs(val);
+        if (Math.abs(abs - Math.round(abs)) < 1e-4) return sign + String(Math.round(abs));
+        let bestP = 1, bestQ = 1, bestErr = Infinity;
+        for (let q = 2; q <= 20; q++) {
+          const p = Math.round(abs * q);
+          const err = Math.abs(abs - p / q);
+          if (err < bestErr) { bestErr = err; bestP = p; bestQ = q; }
+        }
+        if (bestErr < 0.002) {
+          const gcd = (x, y) => (y ? gcd(y, x % y) : x);
+          const g = gcd(bestP, bestQ);
+          const p = bestP / g, q = bestQ / g;
+          return q === 1 ? `${sign}${p}` : `${sign}${p}/${q}`;
+        }
+        return val.toFixed(decimals);
+      }
+
+      function f(x) {
+        const a = angleMode === 'DEG' ? (x * Math.PI) / 180 : x;
+        return Math.sin(a);
+      }
+
+      function df(x) {
+        const scale = angleMode === 'DEG' ? Math.PI / 180 : 1;
+        const a = angleMode === 'DEG' ? (x * Math.PI) / 180 : x;
+        return scale * Math.cos(a);
+      }
+
+      function d2f(x) {
+        const scale = angleMode === 'DEG' ? Math.PI / 180 : 1;
+        const a = angleMode === 'DEG' ? (x * Math.PI) / 180 : x;
+        return -scale * scale * Math.sin(a);
+      }
+
+      function render() {
+        const y = f(currentX);
+        const slope = df(currentX);
+        const curv = d2f(currentX);
+
+        scrubberValue.textContent = `x = ${fmtNum(currentX, true, 4)}`;
+        valX.textContent = fmtNum(currentX, true, 4);
+        noteX.textContent = angleMode === 'RAD' ? 'Radians' : 'Degrees';
+        valY.textContent = fmtNum(y, false, 4);
+        noteY.textContent = Math.abs(slope) < 0.05 ? (curv < 0 ? 'Near local max' : 'Near local min') : (slope > 0 ? 'Increasing' : 'Decreasing');
+        valDy.textContent = fmtNum(slope, false, 4);
+        noteDy.textContent = Math.abs(slope) < 0.05 ? 'Horizontal tangent' : (slope > 0 ? 'Positive slope' : 'Negative slope');
+        valD2y.textContent = fmtNum(curv, false, 4);
+        noteD2y.textContent = curv < -0.02 ? 'Concave down' : (curv > 0.02 ? 'Concave up' : 'Inflection zone');
+
+        // Update table
+        const offsets = [-0.1, 0, 0.1];
+        sampleRows.innerHTML = offsets.map((dx) => {
+          const xi = currentX + dx;
+          const yi = f(xi);
+          const gi = 0.35 * xi;
+          const highlight = dx === 0 ? 'bg-light-primary-container/10 text-light-primary font-semibold' : 'text-light-on-surface';
+          return `<tr class="${highlight}">
+            <td class="px-gutter-lg py-gutter-sm">${fmtNum(xi, true, 3)}</td>
+            <td class="px-gutter-lg py-gutter-sm">${fmtNum(yi, false, 4)}</td>
+            <td class="px-gutter-lg py-gutter-sm">${fmtNum(gi, false, 4)}</td>
+          </tr>`;
+        }).join('');
+
+        // Draw zoomed local neighborhood canvas
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const rect = canvas.getBoundingClientRect();
+        const w = rect.width || 334;
+        const h = rect.height || 176;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+
+        const spanX = angleMode === 'DEG' ? 120 : 4.2;
+        const spanY = 2.6;
+        const xMin = currentX - spanX / 2;
+        const xMax = currentX + spanX / 2;
+        const yMin = y - spanY / 2;
+        const yMax = y + spanY / 2;
+
+        const sx = (xv) => ((xv - xMin) / (xMax - xMin)) * w;
+        const sy = (yv) => h - ((yv - yMin) / (yMax - yMin)) * h;
+
+        // Subtle grid
+        ctx.strokeStyle = '#ECEDF6';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 6; i++) {
+          ctx.beginPath();
+          ctx.moveTo((w / 6) * i, 0);
+          ctx.lineTo((w / 6) * i, h);
+          ctx.stroke();
+        }
+        for (let i = 1; i < 4; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, (h / 4) * i);
+          ctx.lineTo(w, (h / 4) * i);
+          ctx.stroke();
+        }
+
+        // Primary curve
+        ctx.strokeStyle = '#004E9F';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let px = 0; px <= w; px += 1.5) {
+          const xv = xMin + (px / w) * (xMax - xMin);
+          const py = sy(f(xv));
+          if (px === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Tangent line
+        ctx.strokeStyle = '#883700';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        const tX1 = xMin;
+        const tY1 = y + slope * (tX1 - currentX);
+        const tX2 = xMax;
+        const tY2 = y + slope * (tX2 - currentX);
+        ctx.moveTo(sx(tX1), sy(tY1));
+        ctx.lineTo(sx(tX2), sy(tY2));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Highlight point
+        const px = sx(currentX);
+        const py = sy(y);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#883700';
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      scrubber.addEventListener('input', () => {
+        currentX = parseFloat(scrubber.value);
+        render();
+      });
+
+      function setAngleMode(mode) {
+        angleMode = mode;
+        const isRad = mode === 'RAD';
+        tabRad.setAttribute('aria-selected', String(isRad));
+        tabDeg.setAttribute('aria-selected', String(!isRad));
+        tabRad.className = isRad
+          ? 'px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change';
+        tabDeg.className = !isRad
+          ? 'px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change';
+        if (isRad) {
+          scrubber.min = '-3.1416';
+          scrubber.max = '6.2832';
+          scrubber.step = '0.01';
+          currentX = Math.PI / 2;
+          scrubber.value = String(currentX);
+        } else {
+          scrubber.min = '-180';
+          scrubber.max = '360';
+          scrubber.step = '1';
+          currentX = 90;
+          scrubber.value = '90';
+        }
+        render();
+      }
+
+      document.querySelectorAll('[data-num-format]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          numFormat = btn.getAttribute('data-num-format');
+          document.querySelectorAll('[data-num-format]').forEach((b) => {
+            const active = b === btn;
+            b.setAttribute('aria-selected', String(active));
+            b.className = active
+              ? 'fmt-tab px-2 py-0.5 rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm font-body text-[11px] font-medium transition-colors duration-state-change'
+              : 'fmt-tab px-2 py-0.5 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors duration-state-change';
+          });
+          render();
+        });
+      });
+
+      tabRad.addEventListener('click', () => setAngleMode('RAD'));
+      tabDeg.addEventListener('click', () => setAngleMode('DEG'));
+      window.addEventListener('resize', render);
+      render();
+    })();
+  </script>
+
+
+</body></html>

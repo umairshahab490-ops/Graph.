@@ -208,35 +208,153 @@ class GraphExportWorker(
             strokeJoin = Paint.Join.ROUND
         }
 
-        curves.forEach { curve ->
-            val parsed = ExpressionEngine.parse(curve.expression)
-            if (parsed !is ParseResult.Success) return@forEach
-            curvePaint.color = palette[curve.colorIndex.mod(palette.size)]
-            val path = Path()
-            var hasPrev = false
-            var prevPy = 0f
-            var px = 0f
-            while (px <= plotW) {
-                val x = viewport.xMin + (px / plotW) * viewport.xSpan
-                val y = parsed.expression.evaluate(x, angleMode, 0.0, paramA, paramB)
-                if (y.isFinite()) {
-                    val py = plotTop + ((viewport.yMax - y) / viewport.ySpan * plotH).toFloat()
-                    val jumpTooLarge = hasPrev && abs(py - prevPy) > plotH * 0.9f
-                    val screenX = plotLeft + px
-                    val clampedY = py.coerceIn(plotTop - plotH, plotBottom + plotH)
-                    if (!hasPrev || jumpTooLarge) {
-                        path.moveTo(screenX, clampedY)
-                    } else {
-                        path.lineTo(screenX, clampedY)
-                    }
-                    prevPy = py
-                    hasPrev = true
-                } else {
-                    hasPrev = false
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+        fun drawImplicitContour(
+            diffExpr: com.example.math.CompiledExpression,
+            colorInt: Int,
+            dashed: Boolean,
+        ) {
+            val cols = 120
+            val rows = 84
+            val dx = viewport.xSpan / cols
+            val dy = viewport.ySpan / rows
+            val grid = DoubleArray((cols + 1) * (rows + 1))
+            for (j in 0..rows) {
+                val y = viewport.yMin + j * dy
+                for (i in 0..cols) {
+                    val x = viewport.xMin + i * dx
+                    grid[j * (cols + 1) + i] = diffExpr.evaluate(x, angleMode, 0.0, paramA, paramB, y = y)
                 }
-                px += 2f
             }
-            canvas.drawPath(path, curvePaint)
+            fun interp(a: Double, b: Double, v1: Double, v2: Double): Double {
+                val d = v2 - v1
+                return if (abs(d) < 1e-12) (a + b) * 0.5 else a + ((0.0 - v1) / d) * (b - a)
+            }
+            fun sx(wx: Double) = plotLeft + ((wx - viewport.xMin) / viewport.xSpan * plotW).toFloat()
+            fun sy(wy: Double) = plotTop + ((viewport.yMax - wy) / viewport.ySpan * plotH).toFloat()
+
+            val contourPath = Path()
+            for (j in 0 until rows) {
+                val y0 = viewport.yMin + j * dy
+                val y1 = y0 + dy
+                for (i in 0 until cols) {
+                    val x0 = viewport.xMin + i * dx
+                    val x1 = x0 + dx
+                    val v00 = grid[j * (cols + 1) + i]
+                    val v10 = grid[j * (cols + 1) + i + 1]
+                    val v11 = grid[(j + 1) * (cols + 1) + i + 1]
+                    val v01 = grid[(j + 1) * (cols + 1) + i]
+                    if (!v00.isFinite() || !v10.isFinite() || !v11.isFinite() || !v01.isFinite()) continue
+                    val pts = ArrayList<Pair<Double, Double>>(4)
+                    if ((v00 <= 0.0 && v10 > 0.0) || (v00 > 0.0 && v10 <= 0.0)) pts.add(interp(x0, x1, v00, v10) to y0)
+                    if ((v10 <= 0.0 && v11 > 0.0) || (v10 > 0.0 && v11 <= 0.0)) pts.add(x1 to interp(y0, y1, v10, v11))
+                    if ((v01 <= 0.0 && v11 > 0.0) || (v01 > 0.0 && v11 <= 0.0)) pts.add(interp(x0, x1, v01, v11) to y1)
+                    if ((v00 <= 0.0 && v01 > 0.0) || (v00 > 0.0 && v01 <= 0.0)) pts.add(x0 to interp(y0, y1, v00, v01))
+                    if (pts.size >= 2) {
+                        contourPath.moveTo(sx(pts[0].first), sy(pts[0].second))
+                        contourPath.lineTo(sx(pts[1].first), sy(pts[1].second))
+                        if (pts.size == 4) {
+                            contourPath.moveTo(sx(pts[2].first), sy(pts[2].second))
+                            contourPath.lineTo(sx(pts[3].first), sy(pts[3].second))
+                        }
+                    }
+                }
+            }
+            curvePaint.color = colorInt
+            curvePaint.pathEffect = if (dashed) android.graphics.DashPathEffect(floatArrayOf(16f, 12f), 0f) else null
+            canvas.drawPath(contourPath, curvePaint)
+            curvePaint.pathEffect = null
+        }
+
+        curves.forEach { curve ->
+            val parsed = ExpressionEngine.parseRelation(curve.expression)
+            if (parsed !is com.example.math.RelationParseResult.Success) return@forEach
+            val colorInt = palette[curve.colorIndex.mod(palette.size)]
+            curvePaint.color = colorInt
+
+            when (val rel = parsed.relation) {
+                is com.example.math.ParsedRelation.YOfX, is com.example.math.ParsedRelation.ZOfXY -> {
+                    val expr = if (rel is com.example.math.ParsedRelation.YOfX) rel.expression else (rel as com.example.math.ParsedRelation.ZOfXY).expression
+                    val path = Path()
+                    var hasPrev = false
+                    var prevPy = 0f
+                    var px = 0f
+                    while (px <= plotW) {
+                        val x = viewport.xMin + (px / plotW) * viewport.xSpan
+                        val y = expr.evaluate(x, angleMode, 0.0, paramA, paramB)
+                        if (y.isFinite()) {
+                            val py = plotTop + ((viewport.yMax - y) / viewport.ySpan * plotH).toFloat()
+                            val jumpTooLarge = hasPrev && abs(py - prevPy) > plotH * 0.9f
+                            val screenX = plotLeft + px
+                            val clampedY = py.coerceIn(plotTop - plotH, plotBottom + plotH)
+                            if (!hasPrev || jumpTooLarge) path.moveTo(screenX, clampedY) else path.lineTo(screenX, clampedY)
+                            prevPy = py
+                            hasPrev = true
+                        } else {
+                            hasPrev = false
+                        }
+                        px += 2f
+                    }
+                    canvas.drawPath(path, curvePaint)
+                }
+                is com.example.math.ParsedRelation.XOfY -> {
+                    val path = Path()
+                    var hasPrev = false
+                    var prevPx = 0f
+                    var py = 0f
+                    while (py <= plotH) {
+                        val y = viewport.yMin + (py / plotH) * viewport.ySpan
+                        val x = rel.expression.evaluate(0.0, angleMode, 0.0, paramA, paramB, y = y)
+                        if (x.isFinite()) {
+                            val screenPx = plotLeft + ((x - viewport.xMin) / viewport.xSpan * plotW).toFloat()
+                            val screenY = plotBottom - py
+                            val jumpTooLarge = hasPrev && abs(screenPx - prevPx) > plotW * 0.9f
+                            val clampedX = screenPx.coerceIn(plotLeft - plotW, plotRight + plotW)
+                            if (!hasPrev || jumpTooLarge) path.moveTo(clampedX, screenY) else path.lineTo(clampedX, screenY)
+                            prevPx = screenPx
+                            hasPrev = true
+                        } else {
+                            hasPrev = false
+                        }
+                        py += 2f
+                    }
+                    canvas.drawPath(path, curvePaint)
+                }
+                is com.example.math.ParsedRelation.Implicit -> {
+                    drawImplicitContour(rel.diffExpression, colorInt, dashed = false)
+                }
+                is com.example.math.ParsedRelation.Inequality -> {
+                    val cols = 72
+                    val rows = 52
+                    val cellW = plotW / cols
+                    val cellH = plotH / rows
+                    fillPaint.color = Color.argb(38, Color.red(colorInt), Color.green(colorInt), Color.blue(colorInt))
+                    for (j in 0 until rows) {
+                        val y = viewport.yMax - ((j + 0.5) / rows) * viewport.ySpan
+                        for (i in 0 until cols) {
+                            val x = viewport.xMin + ((i + 0.5) / cols) * viewport.xSpan
+                            val d = rel.diffExpression.evaluate(x, angleMode, 0.0, paramA, paramB, y = y)
+                            if (!d.isFinite()) continue
+                            val ok = when (rel.op) {
+                                com.example.math.InequalityOp.LT -> d < 0.0
+                                com.example.math.InequalityOp.LE -> d <= 0.0
+                                com.example.math.InequalityOp.GT -> d > 0.0
+                                com.example.math.InequalityOp.GE -> d >= 0.0
+                            }
+                            if (ok) {
+                                val l = plotLeft + i * cellW
+                                val t = plotTop + j * cellH
+                                canvas.drawRect(l, t, l + cellW + 1f, t + cellH + 1f, fillPaint)
+                            }
+                        }
+                    }
+                    val dashed = rel.op == com.example.math.InequalityOp.LT || rel.op == com.example.math.InequalityOp.GT
+                    drawImplicitContour(rel.diffExpression, colorInt, dashed = dashed)
+                }
+            }
         }
         canvas.restore()
 

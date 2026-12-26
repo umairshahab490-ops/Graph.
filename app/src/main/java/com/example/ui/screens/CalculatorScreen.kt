@@ -43,6 +43,9 @@ import com.example.R
 import com.example.math.AngleMode
 import com.example.math.CalculatorHistoryEntry
 import com.example.math.ExpressionEngine
+import com.example.math.NumberFormatMode
+import com.example.ui.components.NumberFormatToggle
+import com.example.ui.components.formatMathAnnotatedString
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
@@ -51,10 +54,12 @@ import com.example.ui.theme.MonoSmallStyle
 fun CalculatorScreen(
     expression: String,
     angleMode: AngleMode,
+    numberFormatMode: NumberFormatMode,
     lastAnswer: Double,
     history: List<CalculatorHistoryEntry>,
     onBack: () -> Unit,
     onToggleAngleMode: () -> Unit,
+    onNumberFormatChange: (NumberFormatMode) -> Unit,
     onAppendToken: (String) -> Unit,
     onBackspace: () -> Unit,
     onClear: () -> Unit,
@@ -68,10 +73,19 @@ fun CalculatorScreen(
     val colorScheme = MaterialTheme.colorScheme
     val extras = GraphLabThemeExtras.colors
 
-    val livePreview = remember(expression, angleMode, lastAnswer) {
+    val livePreview = remember(expression, angleMode, lastAnswer, numberFormatMode) {
         if (expression.isBlank()) "0"
         else ExpressionEngine.evaluateScalar(expression, angleMode, lastAnswer)
-            .map { ExpressionEngine.formatNumber(it, 8) }
+            .map {
+                ExpressionEngine.formatValue(
+                    value = it,
+                    formatMode = numberFormatMode,
+                    decimals = 8,
+                    fixedDecimals = false,
+                    maxDenominator = 64,
+                    maxError = 1e-4,
+                )
+            }
             .getOrDefault("…")
     }
 
@@ -190,14 +204,26 @@ fun CalculatorScreen(
                                     horizontalAlignment = Alignment.End,
                                 ) {
                                     Text(
-                                        text = entry.expression,
+                                        text = formatMathAnnotatedString(entry.expression),
                                         style = MonoSmallStyle,
                                         color = colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    val renderedResult = if (!entry.isError && entry.numericValue != null) {
+                                        ExpressionEngine.formatValue(
+                                            value = entry.numericValue,
+                                            formatMode = numberFormatMode,
+                                            decimals = 8,
+                                            fixedDecimals = false,
+                                            maxDenominator = 64,
+                                            maxError = 1e-4,
+                                        )
+                                    } else {
+                                        entry.resultText
+                                    }
                                     Text(
-                                        text = "= ${entry.resultText}",
+                                        text = "= $renderedResult",
                                         style = MonoSmallStyle,
                                         color = if (entry.isError) colorScheme.error else colorScheme.onSurface,
                                     )
@@ -235,8 +261,16 @@ fun CalculatorScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                val ansDisplay = ExpressionEngine.formatValue(
+                                    value = lastAnswer,
+                                    formatMode = numberFormatMode,
+                                    decimals = 4,
+                                    fixedDecimals = false,
+                                    maxDenominator = 64,
+                                    maxError = 1e-4,
+                                )
                                 Text(
-                                    text = "ANS = ${ExpressionEngine.formatNumber(lastAnswer, 4)}",
+                                    text = "ANS = $ansDisplay",
                                     style = MonoSmallStyle,
                                     color = colorScheme.primary,
                                 )
@@ -287,7 +321,7 @@ fun CalculatorScreen(
                         }
 
                         Text(
-                            text = if (expression.isEmpty()) "0" else expression,
+                            text = if (expression.isEmpty()) formatMathAnnotatedString("0") else formatMathAnnotatedString(expression),
                             style = MonoMediumStyle.copy(fontSize = MaterialTheme.typography.headlineMedium.fontSize),
                             color = colorScheme.onSurface,
                             textAlign = TextAlign.End,
@@ -298,19 +332,31 @@ fun CalculatorScreen(
                                 .testTag("calculator_display_expression"),
                         )
 
-                        Text(
-                            text = "= $livePreview",
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                fontFamily = MonoMediumStyle.fontFamily,
-                            ),
-                            color = colorScheme.primary,
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("calculator_preview_result"),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NumberFormatToggle(
+                                mode = numberFormatMode,
+                                onModeChange = onNumberFormatChange,
+                                testTagPrefix = "calc_format",
+                            )
+                            Text(
+                                text = "= $livePreview",
+                                style = MaterialTheme.typography.displayMedium.copy(
+                                    fontFamily = MonoMediumStyle.fontFamily,
+                                ),
+                                color = colorScheme.primary,
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 8.dp)
+                                    .testTag("calculator_preview_result"),
+                            )
+                        }
                     }
                 }
             }

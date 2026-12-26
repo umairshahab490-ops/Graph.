@@ -3,6 +3,7 @@ package com.example.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -54,7 +55,9 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.math.AppTab
+import com.example.math.ScannerTarget
 import com.example.math.SubRoute
+import com.example.ui.components.EquationScannerOverlay
 import com.example.ui.screens.CalculatorScreen
 import com.example.ui.screens.GraphEditorKeypadScreen
 import com.example.ui.screens.GraphStudioScreen
@@ -63,6 +66,7 @@ import com.example.ui.screens.InspectionDetailScreen
 import com.example.ui.screens.LearnScreen
 import com.example.ui.screens.PhysicsLabScreen
 import com.example.ui.screens.ProjectsScreen
+import com.example.ui.screens.UnifiedGraphStudioScreen
 import com.example.ui.theme.GraphLabThemeExtras
 import java.io.File
 
@@ -100,15 +104,19 @@ fun GraphLabApp(
             ) { (tab, subRoute) ->
                 when (subRoute) {
                     SubRoute.PHYSICS_LAB -> PhysicsLabScreen(
+                        numberFormatMode = state.numberFormatMode,
+                        onNumberFormatChange = viewModel::setNumberFormatMode,
                         onBack = viewModel::navigateBack,
                     )
                     SubRoute.CALCULATOR -> CalculatorScreen(
                         expression = state.calculatorExpression,
                         angleMode = state.angleMode,
+                        numberFormatMode = state.numberFormatMode,
                         lastAnswer = state.lastAnswer,
                         history = state.calculatorHistory,
                         onBack = viewModel::navigateBack,
                         onToggleAngleMode = viewModel::toggleAngleMode,
+                        onNumberFormatChange = viewModel::setNumberFormatMode,
                         onAppendToken = viewModel::appendCalculatorToken,
                         onBackspace = viewModel::backspaceCalculator,
                         onClear = viewModel::clearCalculator,
@@ -125,17 +133,20 @@ fun GraphLabApp(
                         selectedCurveId = state.selectedCurveId,
                         viewport = state.viewport,
                         angleMode = state.angleMode,
+                        numberFormatMode = state.numberFormatMode,
                         traceX = state.traceX,
                         paramA = state.paramA,
                         paramB = state.paramB,
                         onBack = viewModel::navigateBack,
                         onToggleAngleMode = viewModel::toggleAngleMode,
+                        onNumberFormatChange = viewModel::setNumberFormatMode,
                         onTraceXChange = viewModel::setTraceX,
                     )
                     SubRoute.GRAPH_EDITOR_KEYPAD -> GraphEditorKeypadScreen(
                         curves = state.curves,
                         viewport = state.viewport,
                         angleMode = state.angleMode,
+                        numberFormatMode = state.numberFormatMode,
                         showGrid = state.showGrid,
                         traceEnabled = state.traceEnabled,
                         traceX = state.traceX,
@@ -144,6 +155,11 @@ fun GraphLabApp(
                         paramB = state.paramB,
                         canUndo = state.canUndo,
                         canRedo = state.canRedo,
+                        dimMode = state.editorDimMode,
+                        style3D = state.editor3DStyle,
+                        azimuth3D = state.editorAzimuth,
+                        elevation3D = state.editorElevation,
+                        zoom3D = state.editorZoom3D,
                         onBack = viewModel::navigateBack,
                         onOpenProjects = { viewModel.selectTab(AppTab.PROJECTS) },
                         onSaveProject = viewModel::saveCurrentProject,
@@ -162,6 +178,39 @@ fun GraphLabApp(
                         onRemoveCurve = viewModel::removeCurve,
                         onUndo = viewModel::undoCurveEdit,
                         onRedo = viewModel::redoCurveEdit,
+                        onDimModeChange = viewModel::setEditorDimMode,
+                        onStyle3DChange = viewModel::setEditor3DStyle,
+                        onOrbitChange3D = viewModel::setEditorOrbit,
+                        onZoomChange3D = viewModel::setEditorZoom3D,
+                        onLoad3DSample = viewModel::loadEditor3DSample,
+                        onResetCamera3D = viewModel::resetEditorCamera3D,
+                    )
+                    SubRoute.GRAPH_3D,
+                    SubRoute.UNIFIED_GRAPH_3D -> UnifiedGraphStudioScreen(
+                        expression = state.unifiedExpression,
+                        viewMode = state.unifiedViewMode,
+                        viewport2D = state.unifiedViewport2D,
+                        angleMode = state.angleMode,
+                        numberFormatMode = state.numberFormatMode,
+                        sliceY = state.unifiedSliceY,
+                        paramA = state.unifiedParamA,
+                        paramB = state.unifiedParamB,
+                        traceX = state.unifiedTraceX,
+                        azimuthDeg = state.unifiedAzimuth,
+                        elevationDeg = state.unifiedElevation,
+                        zoom3D = state.unifiedZoom3D,
+                        isWireframe = state.unifiedWireframe,
+                        onBack = viewModel::navigateBack,
+                        onViewModeChange = viewModel::setUnifiedViewMode,
+                        onExpressionChange = viewModel::updateUnifiedExpression,
+                        onNumberFormatChange = viewModel::setNumberFormatMode,
+                        onSliceYChange = viewModel::setUnifiedSliceY,
+                        onParamAChange = viewModel::setUnifiedParamA,
+                        onTraceXChange = viewModel::setUnifiedTraceX,
+                        onOrbitChange = viewModel::setUnifiedOrbit,
+                        onZoom3DChange = viewModel::setUnifiedZoom3D,
+                        onToggleWireframe = viewModel::toggleUnifiedWireframe,
+                        onResetAll = viewModel::resetUnifiedViews,
                     )
                     SubRoute.NONE -> when (tab) {
                         AppTab.LAB -> HomeLabScreen(
@@ -173,7 +222,10 @@ fun GraphLabApp(
                             onToggleAngleMode = viewModel::toggleAngleMode,
                             onCycleThemeMode = { viewModel.cycleThemeMode(isDarkTheme) },
                             onOpenStudio = { viewModel.selectTab(AppTab.GRAPH) },
+                            onOpenScanner = { viewModel.openScanner(ScannerTarget.HOME_TO_STUDIO) },
                             onOpenPreset = viewModel::openPresetInStudio,
+                            onOpen3DStudio = { viewModel.openSubRoute(SubRoute.GRAPH_3D) },
+                            onOpenUnifiedStudio = { viewModel.openSubRoute(SubRoute.UNIFIED_GRAPH_3D) },
                             onOpenPhysicsLab = { viewModel.openSubRoute(SubRoute.PHYSICS_LAB) },
                             onOpenCalculator = { viewModel.openSubRoute(SubRoute.CALCULATOR) },
                             onOpenLearn = { viewModel.openSubRoute(SubRoute.LEARN) },
@@ -183,6 +235,7 @@ fun GraphLabApp(
                             curves = state.curves,
                             viewport = state.viewport,
                             angleMode = state.angleMode,
+                            numberFormatMode = state.numberFormatMode,
                             themeMode = state.themeMode,
                             isDarkTheme = isDarkTheme,
                             showGrid = state.showGrid,
@@ -197,6 +250,7 @@ fun GraphLabApp(
                             isAnalyzing = state.isAnalyzing,
                             exportJobState = state.exportJobState,
                             onToggleAngleMode = viewModel::toggleAngleMode,
+                            onNumberFormatChange = viewModel::setNumberFormatMode,
                             onCycleThemeMode = { viewModel.cycleThemeMode(isDarkTheme) },
                             onToggleGrid = viewModel::toggleGrid,
                             onToggleTrace = viewModel::toggleTrace,
@@ -219,6 +273,7 @@ fun GraphLabApp(
                             onToggleParamBAnimation = viewModel::toggleParamBAnimation,
                             onOpenInspection = { viewModel.openSubRoute(SubRoute.INSPECTION_DETAIL) },
                             onOpenKeypad = { viewModel.openSubRoute(SubRoute.GRAPH_EDITOR_KEYPAD) },
+                            onOpenScanner = { viewModel.openScanner(ScannerTarget.ACTIVE_STUDIO_CURVE) },
                             onSaveProject = viewModel::saveCurrentProject,
                             onAnalyzeCurve = viewModel::analyzeSelectedCurve,
                             onStartExport = { format ->
@@ -312,6 +367,26 @@ fun GraphLabApp(
             ) { innerPadding ->
                 mainContent(Modifier.fillMaxSize().padding(innerPadding))
             }
+        }
+
+        AnimatedVisibility(
+            visible = state.scanner.isOpen,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            EquationScannerOverlay(
+                scannerState = state.scanner,
+                onClose = viewModel::closeScanner,
+                onToggleFlash = viewModel::toggleScannerFlash,
+                onRetake = viewModel::retakeScan,
+                onLiveHintChange = viewModel::setScannerLiveHint,
+                onScanSample = viewModel::scanFromSample,
+                onCaptureBitmap = viewModel::scanFromBitmap,
+                onPickPhotoUri = viewModel::scanFromUri,
+                onSelectCandidate = viewModel::selectScannedCandidate,
+                onUpdateEditedExpression = viewModel::updateScannedExpression,
+                onApplyEquation = viewModel::applyScannedEquation,
+            )
         }
     }
 }

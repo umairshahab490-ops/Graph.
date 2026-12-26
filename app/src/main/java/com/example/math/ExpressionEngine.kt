@@ -28,9 +28,29 @@ enum class AngleMode(val label: String) {
     DEG("DEG"),
 }
 
+enum class InequalityOp(val symbol: String) {
+    LT("<"),
+    LE("<="),
+    GT(">"),
+    GE(">="),
+}
+
 sealed interface ParseResult {
     data class Success(val expression: CompiledExpression) : ParseResult
     data class Error(val message: String) : ParseResult
+}
+
+sealed interface ParsedRelation {
+    data class YOfX(val expression: CompiledExpression) : ParsedRelation
+    data class XOfY(val expression: CompiledExpression) : ParsedRelation
+    data class ZOfXY(val expression: CompiledExpression) : ParsedRelation
+    data class Implicit(val diffExpression: CompiledExpression) : ParsedRelation
+    data class Inequality(val op: InequalityOp, val diffExpression: CompiledExpression) : ParsedRelation
+}
+
+sealed interface RelationParseResult {
+    data class Success(val relation: ParsedRelation) : RelationParseResult
+    data class Error(val message: String) : RelationParseResult
 }
 
 class CompiledExpression internal constructor(
@@ -42,9 +62,13 @@ class CompiledExpression internal constructor(
         ans: Double = 0.0,
         a: Double = 1.0,
         b: Double = 1.0,
+        y: Double = 0.0,
+        v0: Double = 20.0,
+        theta: Double = Math.PI / 4.0,
+        g: Double = 9.81,
     ): Double {
         return try {
-            val result = root.eval(x, angleMode, ans, a, b)
+            val result = root.eval(x, y, angleMode, ans, a, b, v0, theta, g)
             if (result.isFinite()) result else Double.NaN
         } catch (_: Exception) {
             Double.NaN
@@ -56,10 +80,14 @@ class CompiledExpression internal constructor(
         angleMode: AngleMode = AngleMode.RAD,
         a: Double = 1.0,
         b: Double = 1.0,
+        y: Double = 0.0,
+        v0: Double = 20.0,
+        theta: Double = Math.PI / 4.0,
+        g: Double = 9.81,
     ): Double {
         val h = 1e-5
-        val yPlus = evaluate(x + h, angleMode, 0.0, a, b)
-        val yMinus = evaluate(x - h, angleMode, 0.0, a, b)
+        val yPlus = evaluate(x + h, angleMode, 0.0, a, b, y, v0, theta, g)
+        val yMinus = evaluate(x - h, angleMode, 0.0, a, b, y, v0, theta, g)
         return if (yPlus.isFinite() && yMinus.isFinite()) {
             (yPlus - yMinus) / (2.0 * h)
         } else {
@@ -72,11 +100,15 @@ class CompiledExpression internal constructor(
         angleMode: AngleMode = AngleMode.RAD,
         a: Double = 1.0,
         b: Double = 1.0,
+        y: Double = 0.0,
+        v0: Double = 20.0,
+        theta: Double = Math.PI / 4.0,
+        g: Double = 9.81,
     ): Double {
         val h = 1e-4
-        val yPlus = evaluate(x + h, angleMode, 0.0, a, b)
-        val yCenter = evaluate(x, angleMode, 0.0, a, b)
-        val yMinus = evaluate(x - h, angleMode, 0.0, a, b)
+        val yPlus = evaluate(x + h, angleMode, 0.0, a, b, y, v0, theta, g)
+        val yCenter = evaluate(x, angleMode, 0.0, a, b, y, v0, theta, g)
+        val yMinus = evaluate(x - h, angleMode, 0.0, a, b, y, v0, theta, g)
         return if (yPlus.isFinite() && yCenter.isFinite() && yMinus.isFinite()) {
             (yPlus - 2.0 * yCenter + yMinus) / (h * h)
         } else {
@@ -86,32 +118,88 @@ class CompiledExpression internal constructor(
 }
 
 internal sealed interface ExprNode {
-    fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double
+    fun eval(
+        x: Double,
+        y: Double,
+        angleMode: AngleMode,
+        ans: Double,
+        a: Double,
+        b: Double,
+        v0: Double,
+        theta: Double,
+        g: Double,
+    ): Double
 }
 
 private data class NumberNode(val value: Double) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = value
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = value
 }
 
 private data object VariableXNode : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = x
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = x
+}
+
+private data object VariableYNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = y
 }
 
 private data object ParamANode : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = a
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = a
 }
 
 private data object ParamBNode : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = b
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = b
+}
+
+private data object PhysicsV0Node : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = v0
+}
+
+private data object PhysicsThetaNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = theta
+}
+
+private data object PhysicsGNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = g
 }
 
 private data object AnsNode : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = ans
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = ans
 }
 
 private data class UnaryNode(val op: Char, val operand: ExprNode) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double {
-        val v = operand.eval(x, angleMode, ans, a, b)
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ): Double {
+        val v = operand.eval(x, y, angleMode, ans, a, b, v0, theta, g)
         return when (op) {
             '+' -> v
             '-' -> -v
@@ -121,8 +209,11 @@ private data class UnaryNode(val op: Char, val operand: ExprNode) : ExprNode {
 }
 
 private data class FactorialNode(val operand: ExprNode) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double {
-        val v = operand.eval(x, angleMode, ans, a, b)
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ): Double {
+        val v = operand.eval(x, y, angleMode, ans, a, b, v0, theta, g)
         if (!v.isFinite() || v < 0.0 || v > 170.0 || v != floor(v)) return Double.NaN
         var acc = 1.0
         var i = 2
@@ -136,9 +227,12 @@ private data class FactorialNode(val operand: ExprNode) : ExprNode {
 }
 
 private data class BinaryNode(val op: Char, val left: ExprNode, val right: ExprNode) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double {
-        val l = left.eval(x, angleMode, ans, a, b)
-        val r = right.eval(x, angleMode, ans, a, b)
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ): Double {
+        val l = left.eval(x, y, angleMode, ans, a, b, v0, theta, g)
+        val r = right.eval(x, y, angleMode, ans, a, b, v0, theta, g)
         return when (op) {
             '+' -> l + r
             '-' -> l - r
@@ -152,10 +246,13 @@ private data class BinaryNode(val op: Char, val left: ExprNode, val right: ExprN
 }
 
 private data class FunctionNode(val name: String, val args: List<ExprNode>) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ): Double {
         if (args.isEmpty()) return Double.NaN
-        val v = args[0].eval(x, angleMode, ans, a, b)
-        val v2 = if (args.size >= 2) args[1].eval(x, angleMode, ans, a, b) else Double.NaN
+        val v = args[0].eval(x, y, angleMode, ans, a, b, v0, theta, g)
+        val v2 = if (args.size >= 2) args[1].eval(x, y, angleMode, ans, a, b, v0, theta, g) else Double.NaN
         val toRad = if (angleMode == AngleMode.DEG) Math.PI / 180.0 else 1.0
         val fromRad = if (angleMode == AngleMode.DEG) 180.0 / Math.PI else 1.0
         return when (name) {
@@ -224,6 +321,10 @@ object ExpressionEngine {
 
     private val sortedConstants = constants.keys.sortedByDescending { it.length }
 
+    private val multiVariables = listOf("theta", "ans", "v0")
+
+    private val singleVariables = setOf("x", "y", "t", "a", "b", "g")
+
     private sealed interface Token {
         data class Number(val value: Double) : Token
         data class Ident(val name: String) : Token
@@ -233,14 +334,8 @@ object ExpressionEngine {
         data object Comma : Token
     }
 
-    fun normalizeInput(raw: String): String {
-        var s = raw.trim()
-        // Strip leading "y =", "y <=", "f(x) =", etc. if user types/pastes relation syntax
-        s = s.replace(
-            Regex("^(y|f\\(x\\)|g\\(x\\)|h\\(x\\))\\s*(<=|>=|≤|≥|<|>|=)\\s*", RegexOption.IGNORE_CASE),
-            "",
-        )
-        s = s
+    private fun normalizeSymbols(raw: String): String {
+        return raw.trim()
             .replace("×", "*")
             .replace("·", "*")
             .replace("÷", "/")
@@ -249,12 +344,23 @@ object ExpressionEngine {
             .replace("≤", "<=")
             .replace("≥", ">=")
             .replace("π", "pi")
+            .replace("θ", "theta")
+            .replace("v₀", "v0")
             .replace("√(", "sqrt(")
             .replace("√", "sqrt")
             .replace("²", "^2")
             .replace("³", "^3")
+            .replace(Regex("\\|([^|]+)\\|"), "abs($1)")
+    }
 
-        // If the remaining expression contains '=' (e.g. "x^2 = 4"), rewrite as "(lhs)-(rhs)"
+    fun normalizeInput(raw: String): String {
+        var s = normalizeSymbols(raw)
+        // Strip leading "y =", "y <=", "f(x) =", "z =", etc.
+        s = s.replace(
+            Regex("^(y|z|f\\(x(?:,y)?\\)|g\\(x(?:,y)?\\)|h\\(x\\))\\s*(<=|>=|<|>|=)\\s*", RegexOption.IGNORE_CASE),
+            "",
+        )
+
         val eqIdx = s.indexOf('=')
         if (eqIdx > 0 && !s.contains("<=") && !s.contains(">=")) {
             val lhs = s.substring(0, eqIdx).trim()
@@ -263,7 +369,6 @@ object ExpressionEngine {
                 s = "($lhs)-($rhs)"
             }
         } else {
-            // For standalone inequalities like "sin(x) <= 0.5", plot boundary difference or strip comparator cleanly
             val compMatch = Regex("^(.+?)\\s*(<=|>=|<|>)\\s*(.+)$").matchEntire(s)
             if (compMatch != null) {
                 val lhs = compMatch.groupValues[1].trim()
@@ -281,8 +386,76 @@ object ExpressionEngine {
         if (cleaned.isBlank()) {
             return ParseResult.Error("Enter an expression")
         }
+        return parsePureExpression(cleaned)
+    }
+
+    fun parseRelation(raw: String): RelationParseResult {
+        val s = normalizeSymbols(raw)
+        if (s.isBlank()) {
+            return RelationParseResult.Error("Enter an expression")
+        }
+
+        val ineqMatch = Regex("^(.*?)(<=|>=|<|>)(.*)$").matchEntire(s)
+        if (ineqMatch != null) {
+            val lhs = ineqMatch.groupValues[1].trim()
+            val opStr = ineqMatch.groupValues[2]
+            val rhs = ineqMatch.groupValues[3].trim()
+            if (lhs.isEmpty() || rhs.isEmpty()) {
+                return RelationParseResult.Error("Incomplete inequality")
+            }
+            val op = when (opStr) {
+                "<" -> InequalityOp.LT
+                "<=" -> InequalityOp.LE
+                ">" -> InequalityOp.GT
+                else -> InequalityOp.GE
+            }
+            return when (val compiled = parsePureExpression("($lhs)-($rhs)")) {
+                is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.Inequality(op, compiled.expression))
+                is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+            }
+        }
+
+        val eqIdx = s.indexOf('=')
+        if (eqIdx != -1) {
+            val lhsRaw = s.substring(0, eqIdx).trim()
+            val rhsRaw = s.substring(eqIdx + 1).trim()
+            if (rhsRaw.isEmpty()) return RelationParseResult.Error("Incomplete equation")
+
+            if (Regex("^(z|f\\s*\\(\\s*x\\s*,\\s*y\\s*\\)|g\\s*\\(\\s*x\\s*,\\s*y\\s*\\))$", RegexOption.IGNORE_CASE).matches(lhsRaw)) {
+                return when (val compiled = parsePureExpression(rhsRaw)) {
+                    is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.ZOfXY(compiled.expression))
+                    is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+                }
+            }
+            if (Regex("^(y|f\\s*\\(\\s*x\\s*\\)|g\\s*\\(\\s*x\\s*\\)|h\\s*\\(\\s*x\\s*\\)|p\\s*\\(\\s*x\\s*\\)|q\\s*\\(\\s*x\\s*\\)|r\\s*\\(\\s*x\\s*\\))$", RegexOption.IGNORE_CASE).matches(lhsRaw)) {
+                return when (val compiled = parsePureExpression(rhsRaw)) {
+                    is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.YOfX(compiled.expression))
+                    is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+                }
+            }
+            if (lhsRaw.equals("x", ignoreCase = true)) {
+                return when (val compiled = parsePureExpression(rhsRaw)) {
+                    is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.XOfY(compiled.expression))
+                    is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+                }
+            }
+            if (lhsRaw.isEmpty()) return RelationParseResult.Error("Incomplete equation")
+            return when (val compiled = parsePureExpression("($lhsRaw)-($rhsRaw)")) {
+                is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.Implicit(compiled.expression))
+                is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+            }
+        }
+
+        return when (val compiled = parsePureExpression(s)) {
+            is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.YOfX(compiled.expression))
+            is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+        }
+    }
+
+    private fun parsePureExpression(expr: String): ParseResult {
+        if (expr.isBlank()) return ParseResult.Error("Enter an expression")
         return try {
-            val tokens = insertImplicitMultiplication(tokenize(cleaned))
+            val tokens = insertImplicitMultiplication(tokenize(expr))
             val parser = Parser(tokens)
             val root = parser.parseExpression()
             if (!parser.isAtEnd()) {
@@ -322,6 +495,85 @@ object ExpressionEngine {
         return formatted.trimEnd('0').trimEnd('.').ifEmpty { "0" }
     }
 
+    fun formatValue(
+        value: Double,
+        formatMode: NumberFormatMode,
+        decimals: Int = 4,
+        fixedDecimals: Boolean = true,
+        allowPi: Boolean = false,
+        angleMode: AngleMode = AngleMode.RAD,
+        maxDenominator: Int = 20,
+        maxError: Double = 0.002,
+        piTolerance: Double = 0.012,
+    ): String {
+        if (!value.isFinite()) return "undefined"
+        val clean = if (abs(value) < 1e-10) 0.0 else value
+        if (formatMode == NumberFormatMode.FRAC) {
+            if (abs(clean) < 1e-6) return "0"
+            if (allowPi && angleMode == AngleMode.RAD) {
+                for (d in intArrayOf(1, 2, 3, 4, 6)) {
+                    val k = round((clean * d) / Math.PI).toInt()
+                    if (k != 0 && abs(clean - (k * Math.PI) / d) < piTolerance) {
+                        val sign = if (k < 0) "-" else ""
+                        val ak = abs(k)
+                        val numStr = if (ak == 1) "π" else "${ak}π"
+                        return if (d == 1) "$sign$numStr" else "$sign$numStr/$d"
+                    }
+                }
+            }
+            val sign = if (clean < 0) "-" else ""
+            val absVal = abs(clean)
+            val intTol = if (maxDenominator >= 64) 1e-9 else 1e-4
+            val roundedInt = round(absVal)
+            if (abs(absVal - roundedInt) < intTol) {
+                return "$sign${roundedInt.toLong()}"
+            }
+            var bestP = 1L
+            var bestQ = 1L
+            var bestErr = Double.POSITIVE_INFINITY
+            for (q in 2..maxDenominator) {
+                val p = round(absVal * q).toLong()
+                val err = abs(absVal - p.toDouble() / q)
+                if (err < bestErr) {
+                    bestErr = err
+                    bestP = p
+                    bestQ = q.toLong()
+                }
+            }
+            if (bestErr < maxError && bestP > 0L) {
+                val g = gcd(bestP, bestQ)
+                val p = bestP / g
+                val q = bestQ / g
+                return if (q == 1L) "$sign$p" else "$sign$p/$q"
+            }
+        }
+        return if (fixedDecimals) {
+            if (abs(clean) >= 1e7) {
+                String.format(java.util.Locale.US, "%.3e", clean)
+            } else {
+                val rawStr = String.format(java.util.Locale.US, "%.${decimals}f", clean)
+                if (rawStr == "-0.${"0".repeat(decimals)}" || rawStr == "-0") {
+                    rawStr.removePrefix("-")
+                } else {
+                    rawStr
+                }
+            }
+        } else {
+            formatNumber(clean, decimals)
+        }
+    }
+
+    private fun gcd(x: Long, y: Long): Long {
+        var a = abs(x)
+        var b = abs(y)
+        while (b != 0L) {
+            val t = b
+            b = a % b
+            a = t
+        }
+        return if (a == 0L) 1L else a
+    }
+
     private fun tokenize(input: String): List<Token> {
         val tokens = mutableListOf<Token>()
         var i = 0
@@ -344,8 +596,14 @@ object ExpressionEngine {
                 c.isLetter() -> {
                     val start = i
                     while (i < input.length && input[i].isLetter()) i++
+                    // Capture physics velocity identifier `v0` (letter followed by single digit '0')
+                    if (i - start == 1 && input[start].lowercaseChar() == 'v' && i < input.length && input[i] == '0') {
+                        i++
+                        tokens.add(Token.Ident("v0"))
+                        continue
+                    }
                     val word = input.substring(start, i).lowercase()
-                    if (word in functions || word in constants || word == "x" || word == "t" || word == "a" || word == "b" || word == "ans") {
+                    if (word in functions || word in constants || word in multiVariables || word in singleVariables) {
                         tokens.add(Token.Ident(word))
                     } else {
                         splitIdentifier(word, tokens)
@@ -385,9 +643,10 @@ object ExpressionEngine {
                 remaining = remaining.removePrefix(matchedFn)
                 continue
             }
-            if (remaining.startsWith("ans")) {
-                out.add(Token.Ident("ans"))
-                remaining = remaining.removePrefix("ans")
+            val matchedMulti = multiVariables.firstOrNull { remaining.startsWith(it) }
+            if (matchedMulti != null) {
+                out.add(Token.Ident(matchedMulti))
+                remaining = remaining.removePrefix(matchedMulti)
                 continue
             }
             val matchedConst = sortedConstants.firstOrNull { remaining.startsWith(it) }
@@ -396,16 +655,10 @@ object ExpressionEngine {
                 remaining = remaining.removePrefix(matchedConst)
                 continue
             }
-            val singleVar = when {
-                remaining.startsWith("x") -> "x"
-                remaining.startsWith("t") -> "t"
-                remaining.startsWith("a") -> "a"
-                remaining.startsWith("b") -> "b"
-                else -> null
-            }
-            if (singleVar != null) {
-                out.add(Token.Ident(singleVar))
-                remaining = remaining.removePrefix(singleVar)
+            val ch = remaining.first().toString()
+            if (ch in singleVariables) {
+                out.add(Token.Ident(ch))
+                remaining = remaining.removePrefix(ch)
                 continue
             }
             throw ParseException("Unknown identifier '$word'")
@@ -532,8 +785,12 @@ object ExpressionEngine {
                     consume()
                     when {
                         t.name == "x" || t.name == "t" -> VariableXNode
+                        t.name == "y" -> VariableYNode
                         t.name == "a" -> ParamANode
                         t.name == "b" -> ParamBNode
+                        t.name == "v0" -> PhysicsV0Node
+                        t.name == "theta" -> PhysicsThetaNode
+                        t.name == "g" -> PhysicsGNode
                         t.name == "ans" -> AnsNode
                         t.name in constants -> NumberNode(constants.getValue(t.name))
                         t.name in functions -> {

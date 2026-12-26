@@ -1,0 +1,468 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scientific Calculator</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#004E9F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0066CC',
+        'light-on-primary-container': '#DFE8FF',
+        'light-secondary': '#495F87',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#B9CFFD',
+        'light-on-secondary-container': '#425880',
+        'light-tertiary': '#883700',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#AF4900',
+        'light-on-tertiary-container': '#FFE3D6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#191C22',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#D8D9E2',
+        'light-surface-bright': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FC',
+        'light-surface-container': '#ECEDF6',
+        'light-surface-container-high': '#E6E8F1',
+        'light-surface-container-highest': '#E1E2EB',
+        'light-on-surface': '#191C22',
+        'light-surface-variant': '#DEE2F1',
+        'light-on-surface-variant': '#414753',
+        'light-outline': '#727784',
+        'light-outline-variant': '#C1C6D5',
+        'light-inverse-surface': '#2E3037',
+        'light-inverse-on-surface': '#EFF0F9',
+        'light-inverse-primary': '#AAC7FF',
+        'dark-primary': '#AAC7FF',
+        'dark-on-primary': '#002F65',
+        'dark-primary-container': '#0066CC',
+        'dark-on-primary-container': '#DFE8FF',
+        'dark-secondary': '#B0C7F5',
+        'dark-on-secondary': '#183055',
+        'dark-secondary-container': '#334970',
+        'dark-on-secondary-container': '#A2B9E6',
+        'dark-tertiary': '#FFB692',
+        'dark-on-tertiary': '#562000',
+        'dark-tertiary-container': '#AF4900',
+        'dark-on-tertiary-container': '#FFE3D6',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#10131A',
+        'dark-on-background': '#E1E2EB',
+        'dark-surface': '#10131A',
+        'dark-surface-dim': '#10131A',
+        'dark-surface-bright': '#363940',
+        'dark-surface-container-lowest': '#0B0E14',
+        'dark-surface-container-low': '#191C22',
+        'dark-surface-container': '#1D2026',
+        'dark-surface-container-high': '#272A31',
+        'dark-surface-container-highest': '#32353C',
+        'dark-on-surface': '#E1E2EB',
+        'dark-surface-variant': '#414753',
+        'dark-on-surface-variant': '#C1C6D5',
+        'dark-outline': '#8B919E',
+        'dark-outline-variant': '#414753',
+        'dark-inverse-surface': '#E1E2EB',
+        'dark-inverse-on-surface': '#2E3037',
+        'dark-inverse-primary': '#005CBA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '22px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'sheet-enter': '240ms',
+        'sheet-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'sheet-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    sup { font-size: 0.72em; line-height: 0; position: relative; vertical-align: baseline; top: -0.45em; font-weight: 600; }
+    sub { font-size: 0.72em; line-height: 0; position: relative; vertical-align: baseline; bottom: -0.22em; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col justify-between bg-light-surface-container-lowest" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Compact iOS Navigation Header -->
+    <header class="px-gutter-md py-gutter-sm bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm z-20">
+      <div class="flex items-center gap-gutter-xs">
+        <!-- COMPONENT: button-icon -->
+        <a href="../home/Home.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to Lab" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-[18px]">arrow_back_ios_new</span>
+        </a>
+        <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+          Calculator
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <!-- COMPONENT: tabs-horizontal -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+          <div role="tablist" aria-label="Angle mode" class="inline-flex items-center p-gutter-xs rounded-full bg-light-surface-container">
+            <button role="tab" id="tab-rad" aria-selected="true" aria-controls="panel-rad" tabindex="0" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm">RAD</span>
+            </button>
+            <button role="tab" id="tab-deg" aria-selected="false" aria-controls="panel-deg" tabindex="-1" class="px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm">DEG</span>
+            </button>
+          </div>
+          <div role="tabpanel" id="panel-rad" aria-labelledby="tab-rad" tabindex="0" class="hidden"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Display & Recent Tape -->
+    <main class="flex-1 flex flex-col justify-between bg-light-background">
+      <section aria-label="Calculation display" class="flex-1 px-page-margin py-gutter-lg flex flex-col justify-end gap-gutter-md">
+        <!-- Recent History Tape -->
+        <div id="history-tape" class="flex flex-col gap-gutter-sm items-end">
+          <button type="button" data-reuse="2*pi*sqrt(9.81)" class="text-right px-gutter-md py-gutter-xs rounded-md bg-light-surface-container-lowest border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+            <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-on-surface-variant">2·π·√(9.81)</span>
+            <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm tabular-nums text-light-on-surface">= 19.6797</span>
+          </button>
+          <button type="button" data-reuse="sin(pi/4)" class="text-right px-gutter-md py-gutter-xs rounded-md bg-light-surface-container-lowest border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+            <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-on-surface-variant">sin(π/4)</span>
+            <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm tabular-nums text-light-on-surface">= 0.707107</span>
+          </button>
+        </div>
+
+        <!-- Active Expression & Live Preview -->
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col items-end gap-gutter-xs">
+          <div class="w-full flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Safe AST Engine</span>
+            <span id="ans-badge" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-primary">ANS = 0.7071</span>
+          </div>
+          <div id="calc-expr" data-design-text-token="headline-md" class="w-full text-right font-mono text-headline-md text-light-on-surface break-all">
+            sin(pi/6) + 2^3
+          </div>
+          <div class="w-full flex items-center justify-between gap-gutter-sm">
+            <div role="tablist" aria-label="Output value format" class="inline-flex items-center p-0.5 rounded-full bg-light-surface-container shrink-0">
+              <button type="button" role="tab" data-num-format="dec" aria-selected="true" class="fmt-tab px-2 py-0.5 rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm font-body text-[11px] font-medium transition-colors duration-state-change">Dec</button>
+              <button type="button" role="tab" data-num-format="frac" aria-selected="false" class="fmt-tab px-2 py-0.5 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors duration-state-change">Frac</button>
+            </div>
+            <div id="calc-result" data-design-text-token="display-lg-mobile" class="text-right font-mono text-display-lg-mobile tabular-nums text-light-primary truncate">
+              = 8.5
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tactile iOS Scientific Keypad -->
+      <section aria-label="Scientific keypad" class="bg-light-surface-container-low border-t border-light-outline-variant rounded-t-xl px-gutter-md pt-gutter-md pb-gutter-lg flex flex-col gap-gutter-sm">
+        <!-- Scientific Function Row 1 -->
+        <div class="grid grid-cols-5 gap-gutter-xs">
+          <button type="button" data-key="sin(" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">sin</button>
+          <button type="button" data-key="cos(" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">cos</button>
+          <button type="button" data-key="tan(" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">tan</button>
+          <button type="button" data-key="ln(" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">ln</button>
+          <button type="button" data-key="log(" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">log</button>
+        </div>
+
+        <!-- Scientific Function Row 2 -->
+        <div class="grid grid-cols-6 gap-gutter-xs">
+          <button type="button" data-key="(" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">(</button>
+          <button type="button" data-key=")" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">)</button>
+          <button type="button" data-key="^" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">xʸ</button>
+          <button type="button" data-key="sqrt(" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">√</button>
+          <button type="button" data-key="pi" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">π</button>
+          <button type="button" data-key="e" class="py-gutter-sm rounded-sm bg-light-surface-container border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">e</button>
+        </div>
+
+        <!-- Main 4-Column Numeric & Operator Pad -->
+        <div class="grid grid-cols-4 gap-gutter-sm pt-gutter-xs">
+          <button type="button" data-action="clear" class="min-h-[48px] rounded-md bg-light-surface-container-high font-body text-label-lg text-light-tertiary active:scale-95 transition-transform duration-state-change">AC</button>
+          <button type="button" data-action="backspace" aria-label="Backspace" class="min-h-[48px] rounded-md bg-light-surface-container-high font-body text-label-lg text-light-on-surface active:scale-95 transition-transform duration-state-change flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]">backspace</span>
+          </button>
+          <button type="button" data-key="ANS" class="min-h-[48px] rounded-md bg-light-surface-container-high font-mono text-mono-sm text-light-primary active:scale-95 transition-transform duration-state-change">ANS</button>
+          <button type="button" data-key="/" class="min-h-[48px] rounded-md bg-light-secondary-container font-mono text-headline-md text-light-on-secondary-container active:scale-95 transition-transform duration-state-change">÷</button>
+
+          <button type="button" data-key="7" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">7</button>
+          <button type="button" data-key="8" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">8</button>
+          <button type="button" data-key="9" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">9</button>
+          <button type="button" data-key="*" class="min-h-[48px] rounded-md bg-light-secondary-container font-mono text-headline-md text-light-on-secondary-container active:scale-95 transition-transform duration-state-change">×</button>
+
+          <button type="button" data-key="4" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">4</button>
+          <button type="button" data-key="5" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">5</button>
+          <button type="button" data-key="6" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">6</button>
+          <button type="button" data-key="-" class="min-h-[48px] rounded-md bg-light-secondary-container font-mono text-headline-md text-light-on-secondary-container active:scale-95 transition-transform duration-state-change">−</button>
+
+          <button type="button" data-key="1" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">1</button>
+          <button type="button" data-key="2" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">2</button>
+          <button type="button" data-key="3" class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">3</button>
+          <button type="button" data-key="+" class="min-h-[48px] rounded-md bg-light-secondary-container font-mono text-headline-md text-light-on-secondary-container active:scale-95 transition-transform duration-state-change">+</button>
+
+          <button type="button" data-key="0" class="col-span-2 min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">0</button>
+          <button type="button" data-key="." class="min-h-[48px] rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-headline-md text-light-on-surface active:scale-95 transition-transform duration-state-change">.</button>
+          <button type="button" data-action="equals" class="min-h-[48px] rounded-md bg-light-primary font-mono text-headline-md text-light-on-primary active:scale-95 transition-transform duration-state-change hover:bg-light-primary-container">=</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom iOS Tab Bar -->
+    <nav aria-label="Primary navigation" class="bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-sm py-gutter-sm">
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Primary navigation" class="grid grid-cols-5 items-center">
+          <a href="../home/Home.html" role="tab" id="tab-home" aria-selected="false" aria-controls="panel-home" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Lab</span>
+          </a>
+          <a href="../graph-studio/GraphStudio.html" role="tab" id="tab-graph" aria-selected="false" aria-controls="panel-graph" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">show_chart</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Graph</span>
+          </a>
+          <a href="../physics-lab/PhysicsLab.html" role="tab" id="tab-physics" aria-selected="false" aria-controls="panel-physics" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">science</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Physics</span>
+          </a>
+          <a href="../calculator/Calculator.html" role="tab" id="tab-calc" aria-selected="true" aria-controls="panel-calc" tabindex="0" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">calculate</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Calc</span>
+          </a>
+          <a href="../my-projects/MyProjects.html" role="tab" id="tab-projects" aria-selected="false" aria-controls="panel-projects" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">folder</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Projects</span>
+          </a>
+        </div>
+        <div role="tabpanel" id="panel-calc" aria-labelledby="tab-calc" tabindex="0" class="hidden"></div>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const exprEl = document.getElementById('calc-expr');
+      const resultEl = document.getElementById('calc-result');
+      const ansBadge = document.getElementById('ans-badge');
+      const tapeEl = document.getElementById('history-tape');
+      const tabRad = document.getElementById('tab-rad');
+      const tabDeg = document.getElementById('tab-deg');
+
+      let expr = 'sin(pi/6) + 2^3';
+      let ans = 0.707107;
+      let angleMode = 'RAD';
+      let numFormat = 'dec';
+
+      function evaluate(raw) {
+        const cleaned = (raw || '')
+          .trim()
+          .replace(/\^/g, '**')
+          .replace(/\bANS\b/g, `(${ans})`)
+          .replace(/\bpi\b/gi, 'Math.PI')
+          .replace(/\be\b/g, 'Math.E')
+          .replace(/\bsqrt\s*\(/gi, 'Math.sqrt(')
+          .replace(/\bln\s*\(/gi, 'Math.log(')
+          .replace(/\blog\s*\(/gi, 'Math.log10(')
+          .replace(/\bsin\s*\(/gi, angleMode === 'DEG' ? '__sind(' : 'Math.sin(')
+          .replace(/\bcos\s*\(/gi, angleMode === 'DEG' ? '__cosd(' : 'Math.cos(')
+          .replace(/\btan\s*\(/gi, angleMode === 'DEG' ? '__tand(' : 'Math.tan(');
+        if (!cleaned) return null;
+        try {
+          const fn = new Function('__sind', '__cosd', '__tand', 'return (' + cleaned + ');');
+          const v = fn(
+            (a) => Math.sin(a * Math.PI / 180),
+            (a) => Math.cos(a * Math.PI / 180),
+            (a) => Math.tan(a * Math.PI / 180)
+          );
+          return Number.isFinite(v) ? v : NaN;
+        } catch {
+          return NaN;
+        }
+      }
+
+      function formatNum(v) {
+        if (v === null) return '';
+        if (!Number.isFinite(v)) return 'Error';
+        if (Math.abs(v) < 1e-12) return '0';
+        if (numFormat === 'frac') {
+          const sign = v < 0 ? '-' : '';
+          const abs = Math.abs(v);
+          if (Math.abs(abs - Math.round(abs)) < 1e-9) return sign + String(Math.round(abs));
+          let bestP = 1, bestQ = 1, bestErr = Infinity;
+          for (let q = 2; q <= 64; q++) {
+            const p = Math.round(abs * q);
+            const err = Math.abs(abs - p / q);
+            if (err < bestErr) { bestErr = err; bestP = p; bestQ = q; }
+          }
+          if (bestErr < 1e-4) {
+            const gcd = (x, y) => (y ? gcd(y, x % y) : x);
+            const g = gcd(bestP, bestQ);
+            const p = bestP / g, q = bestQ / g;
+            return q === 1 ? `${sign}${p}` : `${sign}${p}/${q}`;
+          }
+        }
+        return Number(v.toPrecision(8)).toString();
+      }
+
+      function formatCalcHtml(raw) {
+        const esc = (raw || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return esc
+          .replace(/\^\(([^)]+)\)/g, '<sup>$1</sup>')
+          .replace(/\^([a-zA-Z0-9]+)/g, '<sup>$1</sup>')
+          .replace(/sqrt\(/g, '√(')
+          .replace(/\bpi\b/g, 'π')
+          .replace(/\*/g, '·');
+      }
+
+      function updateDisplay() {
+        exprEl.innerHTML = expr ? formatCalcHtml(expr) : '0';
+        const val = evaluate(expr);
+        if (val === null) {
+          resultEl.textContent = '= 0';
+        } else if (!Number.isFinite(val)) {
+          resultEl.textContent = '…';
+        } else {
+          resultEl.textContent = '= ' + formatNum(val);
+        }
+      }
+
+      document.querySelectorAll('[data-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          expr += btn.getAttribute('data-key');
+          updateDisplay();
+        });
+      });
+
+      document.querySelector('[data-action="clear"]').addEventListener('click', () => {
+        expr = '';
+        updateDisplay();
+      });
+
+      document.querySelector('[data-action="backspace"]').addEventListener('click', () => {
+        expr = expr.slice(0, -1);
+        updateDisplay();
+      });
+
+      document.querySelector('[data-action="equals"]').addEventListener('click', () => {
+        const val = evaluate(expr);
+        if (val !== null && Number.isFinite(val)) {
+          const formatted = formatNum(val);
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'text-right px-gutter-md py-gutter-xs rounded-md bg-light-surface-container-lowest border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change';
+          item.innerHTML = `<span class="block font-mono text-mono-sm text-light-on-surface-variant">${expr}</span><span class="block font-mono text-mono-sm tabular-nums text-light-on-surface">= ${formatted}</span>`;
+          const captured = expr;
+          item.addEventListener('click', () => { expr = captured; updateDisplay(); });
+          tapeEl.appendChild(item);
+          if (tapeEl.children.length > 3) tapeEl.removeChild(tapeEl.firstElementChild);
+
+          ans = val;
+          ansBadge.textContent = `ANS = ${formatted}`;
+          expr = formatted;
+          updateDisplay();
+        }
+      });
+
+      document.querySelectorAll('[data-reuse]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          expr = btn.getAttribute('data-reuse');
+          updateDisplay();
+        });
+      });
+
+      function setAngleMode(mode) {
+        angleMode = mode;
+        const isRad = mode === 'RAD';
+        tabRad.setAttribute('aria-selected', String(isRad));
+        tabDeg.setAttribute('aria-selected', String(!isRad));
+        tabRad.className = isRad
+          ? 'px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change';
+        tabDeg.className = !isRad
+          ? 'px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change';
+        updateDisplay();
+      }
+
+      document.querySelectorAll('[data-num-format]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          numFormat = btn.getAttribute('data-num-format');
+          document.querySelectorAll('[data-num-format]').forEach((b) => {
+            const active = b === btn;
+            b.setAttribute('aria-selected', String(active));
+            b.className = active
+              ? 'fmt-tab px-2 py-0.5 rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm font-body text-[11px] font-medium transition-colors duration-state-change'
+              : 'fmt-tab px-2 py-0.5 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors duration-state-change';
+          });
+          ansBadge.textContent = `ANS = ${formatNum(ans)}`;
+          updateDisplay();
+        });
+      });
+
+      tabRad.addEventListener('click', () => setAngleMode('RAD'));
+      tabDeg.addEventListener('click', () => setAngleMode('DEG'));
+      updateDisplay();
+    })();
+  </script>
+
+
+</body></html>

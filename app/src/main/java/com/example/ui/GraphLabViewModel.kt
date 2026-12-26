@@ -1,10 +1,13 @@
 package com.example.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.example.background.EquationOcrProcessor
 import com.example.background.GraphExportWorker
 import com.example.background.ProjectAnalysisWorker
 import com.example.data.GraphLabDatabase
@@ -19,16 +22,24 @@ import com.example.math.AngleMode
 import com.example.math.AppTab
 import com.example.math.CalculatorHistoryEntry
 import com.example.math.CurveAnalysisResult
+import com.example.math.EquationScannerEngine
 import com.example.math.ExportFormat
 import com.example.math.ExportJobState
 import com.example.math.ExpressionEngine
 import com.example.math.GraphAnalysisEngine
 import com.example.math.GraphViewport
 import com.example.math.LessonItem
+import com.example.math.NumberFormatMode
 import com.example.math.PlotCurve
 import com.example.math.ProjectCategory
+import com.example.math.RelationParseResult
+import com.example.math.Render3DStyle
+import com.example.math.ScannedEquationCandidate
+import com.example.math.ScannerTarget
 import com.example.math.SubRoute
 import com.example.math.ThemeMode
+import com.example.math.ViewDimensionMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,12 +50,33 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
+
+data class ScannerUiState(
+    val isOpen: Boolean = false,
+    val target: ScannerTarget = ScannerTarget.HOME_TO_STUDIO,
+    val isProcessing: Boolean = false,
+    val processingStep: String = "",
+    val progress: Float = 0f,
+    val flashEnabled: Boolean = false,
+    val liveHintExpression: String? = null,
+    val candidates: List<ScannedEquationCandidate> = emptyList(),
+    val selectedCandidateIndex: Int = 0,
+    val editedExpression: String = "",
+    val rawRecognizedText: String = "",
+    val errorMessage: String? = null,
+    val hasResult: Boolean = false,
+) {
+    val selectedCandidate: ScannedEquationCandidate?
+        get() = candidates.getOrNull(selectedCandidateIndex) ?: candidates.firstOrNull()
+}
 
 data class GraphLabUiState(
     val activeTab: AppTab = AppTab.LAB,
     val subRoute: SubRoute = SubRoute.NONE,
     val angleMode: AngleMode = AngleMode.RAD,
+    val numberFormatMode: NumberFormatMode = NumberFormatMode.DEC,
     val curves: List<PlotCurve> = listOf(
         PlotCurve(id = "default_1", label = "f(x)", expression = "a*sin(b*x)", colorIndex = 0, isVisible = true),
         PlotCurve(id = "default_2", label = "g(x)", expression = "0.35*x", colorIndex = 1, isVisible = true),
@@ -68,6 +100,26 @@ data class GraphLabUiState(
     val analysisResult: CurveAnalysisResult? = null,
     val isAnalyzing: Boolean = false,
     val exportJobState: ExportJobState = ExportJobState.Idle,
+    // Unified 2D + 3D & 3D Graph Studio state
+    val unifiedExpression: String = "a*sin(b*x)*cos(y)",
+    val unifiedViewMode: ViewDimensionMode = ViewDimensionMode.SPLIT,
+    val unifiedViewport2D: GraphViewport = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 10.0, ySpan = 5.0),
+    val unifiedSliceY: Double = 0.0,
+    val unifiedParamA: Double = 1.0,
+    val unifiedParamB: Double = 1.0,
+    val unifiedTraceX: Double = 1.5708,
+    val unifiedAzimuth: Float = 38f,
+    val unifiedElevation: Float = 24f,
+    val unifiedZoom3D: Float = 1.0f,
+    val unifiedWireframe: Boolean = false,
+    // Editor Keypad 3D toggle state
+    val editorDimMode: ViewDimensionMode = ViewDimensionMode.MODE_2D,
+    val editor3DStyle: Render3DStyle = Render3DStyle.SHADED,
+    val editorAzimuth: Float = 36f,
+    val editorElevation: Float = 24f,
+    val editorZoom3D: Float = 1.0f,
+    // Camera Equation Scanner overlay state
+    val scanner: ScannerUiState = ScannerUiState(),
     val statusBanner: String? = null,
 )
 
@@ -79,6 +131,7 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
     private var exportObserverJob: Job? = null
     private var paramAJob: Job? = null
     private var paramBJob: Job? = null
+    private var scanJob: Job? = null
 
     private val undoStack = mutableListOf<List<PlotCurve>>()
     private val redoStack = mutableListOf<List<PlotCurve>>()
@@ -136,7 +189,13 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openSubRoute(route: SubRoute) {
-        _uiState.update { it.copy(subRoute = route) }
+        _uiState.update {
+            when (route) {
+                SubRoute.GRAPH_3D -> it.copy(subRoute = route, unifiedViewMode = ViewDimensionMode.MODE_3D)
+                SubRoute.UNIFIED_GRAPH_3D -> it.copy(subRoute = route, unifiedViewMode = ViewDimensionMode.SPLIT)
+                else -> it.copy(subRoute = route)
+            }
+        }
     }
 
     fun navigateBack() {
@@ -144,10 +203,18 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
             when (it.subRoute) {
                 SubRoute.INSPECTION_DETAIL -> it.copy(subRoute = SubRoute.NONE)
                 SubRoute.GRAPH_EDITOR_KEYPAD -> it.copy(subRoute = SubRoute.NONE)
-                SubRoute.PHYSICS_LAB, SubRoute.CALCULATOR, SubRoute.LEARN -> it.copy(subRoute = SubRoute.NONE)
+                SubRoute.PHYSICS_LAB,
+                SubRoute.CALCULATOR,
+                SubRoute.LEARN,
+                SubRoute.GRAPH_3D,
+                SubRoute.UNIFIED_GRAPH_3D -> it.copy(subRoute = SubRoute.NONE)
                 SubRoute.NONE -> if (it.activeTab != AppTab.LAB) it.copy(activeTab = AppTab.LAB) else it
             }
         }
+    }
+
+    fun setNumberFormatMode(mode: NumberFormatMode) {
+        _uiState.update { it.copy(numberFormatMode = mode) }
     }
 
     fun toggleAngleMode() {
@@ -648,8 +715,16 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
                 CalculatorHistoryEntry(
                     id = System.currentTimeMillis(),
                     expression = raw,
-                    resultText = ExpressionEngine.formatNumber(value, 8),
+                    resultText = ExpressionEngine.formatValue(
+                        value = value,
+                        formatMode = state.numberFormatMode,
+                        decimals = 8,
+                        fixedDecimals = false,
+                        maxDenominator = 64,
+                        maxError = 1e-4,
+                    ),
                     isError = false,
+                    numericValue = value,
                 )
             },
             onFailure = { err ->
@@ -663,9 +738,21 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
         )
         _uiState.update {
             val ans = outcome.getOrDefault(it.lastAnswer)
+            val formattedAns = if (outcome.isSuccess) {
+                ExpressionEngine.formatValue(
+                    value = ans,
+                    formatMode = it.numberFormatMode,
+                    decimals = 8,
+                    fixedDecimals = false,
+                    maxDenominator = 64,
+                    maxError = 1e-4,
+                )
+            } else {
+                it.calculatorExpression
+            }
             it.copy(
                 lastAnswer = ans,
-                calculatorExpression = if (outcome.isSuccess) ExpressionEngine.formatNumber(ans, 8) else it.calculatorExpression,
+                calculatorExpression = formattedAns,
                 calculatorHistory = (listOf(entry) + it.calculatorHistory).take(25),
             )
         }
@@ -675,5 +762,431 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
         val expr = _uiState.value.calculatorExpression.trim()
         if (expr.isEmpty()) return
         openPresetInStudio(expr)
+    }
+
+    // Unified 2D + 3D & 3D Studio Actions
+    fun setUnifiedViewMode(mode: ViewDimensionMode) {
+        _uiState.update { it.copy(unifiedViewMode = mode) }
+    }
+
+    fun updateUnifiedExpression(expr: String) {
+        _uiState.update { it.copy(unifiedExpression = expr) }
+    }
+
+    fun setUnifiedSliceY(value: Double) {
+        _uiState.update { it.copy(unifiedSliceY = value.coerceIn(-3.0, 3.0)) }
+    }
+
+    fun setUnifiedParamA(value: Double) {
+        _uiState.update { it.copy(unifiedParamA = value.coerceIn(-2.5, 2.5)) }
+    }
+
+    fun setUnifiedTraceX(x: Double) {
+        _uiState.update { it.copy(unifiedTraceX = x) }
+    }
+
+    fun updateUnifiedViewport2D(viewport: GraphViewport) {
+        _uiState.update {
+            it.copy(
+                unifiedViewport2D = viewport.copy(
+                    xSpan = viewport.xSpan.coerceIn(0.6, 500.0),
+                    ySpan = viewport.ySpan.coerceIn(0.6, 500.0),
+                )
+            )
+        }
+    }
+
+    fun setUnifiedOrbit(azimuthDeg: Float, elevationDeg: Float) {
+        _uiState.update { it.copy(unifiedAzimuth = azimuthDeg, unifiedElevation = elevationDeg) }
+    }
+
+    fun setUnifiedZoom3D(zoom: Float) {
+        _uiState.update { it.copy(unifiedZoom3D = zoom.coerceIn(0.55f, 2.4f)) }
+    }
+
+    fun toggleUnifiedWireframe() {
+        _uiState.update { it.copy(unifiedWireframe = !it.unifiedWireframe) }
+    }
+
+    fun resetUnifiedViews() {
+        _uiState.update {
+            it.copy(
+                unifiedViewport2D = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 10.0, ySpan = 5.0),
+                unifiedTraceX = 1.5708,
+                unifiedAzimuth = 38f,
+                unifiedElevation = 24f,
+                unifiedZoom3D = 1.0f,
+            )
+        }
+    }
+
+    // Editor Keypad 3D Mode Actions
+    fun setEditorDimMode(mode: ViewDimensionMode) {
+        val resolved = if (mode == ViewDimensionMode.SPLIT) ViewDimensionMode.MODE_2D else mode
+        _uiState.update { it.copy(editorDimMode = resolved) }
+    }
+
+    fun setEditor3DStyle(style: Render3DStyle) {
+        _uiState.update { it.copy(editor3DStyle = style) }
+    }
+
+    fun setEditorOrbit(azimuthDeg: Float, elevationDeg: Float) {
+        _uiState.update { it.copy(editorAzimuth = azimuthDeg, editorElevation = elevationDeg) }
+    }
+
+    fun setEditorZoom3D(zoom: Float) {
+        _uiState.update { it.copy(editorZoom3D = zoom.coerceIn(0.55f, 2.2f)) }
+    }
+
+    fun loadEditor3DSample() {
+        _uiState.update { state ->
+            val targetId = state.selectedCurveId.ifEmpty { state.curves.firstOrNull()?.id.orEmpty() }
+            pushUndoSnapshot(state.curves)
+            state.copy(
+                curves = state.curves.map { c ->
+                    if (c.id == targetId) c.copy(expression = "z = sin(x)*cos(y)", isVisible = true) else c
+                },
+                editorDimMode = ViewDimensionMode.MODE_3D,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun resetEditorCamera3D() {
+        _uiState.update {
+            it.copy(
+                editorAzimuth = 36f,
+                editorElevation = 24f,
+                editorZoom3D = 1.0f,
+            )
+        }
+    }
+
+    // Camera Equation Scanner Actions
+    fun openScanner(target: ScannerTarget) {
+        scanJob?.cancel()
+        _uiState.update {
+            it.copy(
+                scanner = ScannerUiState(
+                    isOpen = true,
+                    target = target,
+                )
+            )
+        }
+    }
+
+    fun closeScanner() {
+        scanJob?.cancel()
+        _uiState.update { it.copy(scanner = ScannerUiState()) }
+    }
+
+    fun retakeScan() {
+        scanJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                scanner = ScannerUiState(
+                    isOpen = true,
+                    target = state.scanner.target,
+                    flashEnabled = state.scanner.flashEnabled,
+                    liveHintExpression = state.scanner.liveHintExpression,
+                )
+            )
+        }
+    }
+
+    fun toggleScannerFlash() {
+        _uiState.update { state ->
+            state.copy(scanner = state.scanner.copy(flashEnabled = !state.scanner.flashEnabled))
+        }
+    }
+
+    fun setScannerLiveHint(hint: String?) {
+        _uiState.update { state ->
+            if (!state.scanner.isOpen || state.scanner.isProcessing || state.scanner.hasResult) return@update state
+            if (state.scanner.liveHintExpression == hint) return@update state
+            state.copy(scanner = state.scanner.copy(liveHintExpression = hint))
+        }
+    }
+
+    fun scanFromSample(sampleText: String) {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = true,
+                        processingStep = "Detecting symbols & parsing notation",
+                        progress = 0.4f,
+                        errorMessage = null,
+                        hasResult = false,
+                    )
+                )
+            }
+            delay(220L)
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Validating mathematical syntax...",
+                        progress = 0.85f,
+                    )
+                )
+            }
+            val candidates = withContext(Dispatchers.Default) {
+                EquationScannerEngine.extractCandidates(sampleText)
+            }
+            delay(180L)
+            applyScanCandidates(candidates, rawText = sampleText, emptyError = "Could not parse sample equation.")
+        }
+    }
+
+    fun scanFromBitmap(bitmap: Bitmap) {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = true,
+                        processingStep = "Capturing equation frame...",
+                        progress = 0.3f,
+                        errorMessage = null,
+                        hasResult = false,
+                    )
+                )
+            }
+            delay(80L)
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Detecting symbols & parsing notation",
+                        progress = 0.65f,
+                    )
+                )
+            }
+            val outcome = EquationOcrProcessor.recognizeFromBitmap(bitmap, cropCenterRoi = true)
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Validating mathematical syntax...",
+                        progress = 0.95f,
+                    )
+                )
+            }
+            applyScanCandidates(
+                candidates = outcome.candidates,
+                rawText = outcome.rawRecognizedText,
+                emptyError = outcome.errorMessage ?: "No equation found. Center the formula and try again.",
+            )
+        }
+    }
+
+    fun scanFromUri(uri: Uri) {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = true,
+                        processingStep = "Loading book page image...",
+                        progress = 0.25f,
+                        errorMessage = null,
+                        hasResult = false,
+                    )
+                )
+            }
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Recognizing printed math expressions...",
+                        progress = 0.65f,
+                    )
+                )
+            }
+            val outcome = EquationOcrProcessor.recognizeFromUri(getApplication(), uri)
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Validating mathematical syntax...",
+                        progress = 0.95f,
+                    )
+                )
+            }
+            applyScanCandidates(
+                candidates = outcome.candidates,
+                rawText = outcome.rawRecognizedText,
+                emptyError = outcome.errorMessage ?: "No equation detected in photo. Try cropping closer to the equation.",
+            )
+        }
+    }
+
+    private fun applyScanCandidates(
+        candidates: List<ScannedEquationCandidate>,
+        rawText: String,
+        emptyError: String,
+    ) {
+        val first = candidates.firstOrNull()
+        _uiState.update { state ->
+            if (first == null) {
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = false,
+                        processingStep = "",
+                        progress = 0f,
+                        candidates = emptyList(),
+                        selectedCandidateIndex = 0,
+                        editedExpression = "",
+                        rawRecognizedText = rawText,
+                        errorMessage = emptyError,
+                        hasResult = false,
+                    )
+                )
+            } else {
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = false,
+                        processingStep = "",
+                        progress = 1f,
+                        candidates = candidates,
+                        selectedCandidateIndex = 0,
+                        editedExpression = first.expression,
+                        rawRecognizedText = rawText,
+                        errorMessage = null,
+                        hasResult = true,
+                    )
+                )
+            }
+        }
+    }
+
+    fun selectScannedCandidate(index: Int) {
+        _uiState.update { state ->
+            val candidate = state.scanner.candidates.getOrNull(index) ?: return@update state
+            state.copy(
+                scanner = state.scanner.copy(
+                    selectedCandidateIndex = index,
+                    editedExpression = candidate.expression,
+                    errorMessage = null,
+                )
+            )
+        }
+    }
+
+    fun updateScannedExpression(expr: String) {
+        _uiState.update { state ->
+            state.copy(
+                scanner = state.scanner.copy(
+                    editedExpression = expr,
+                    errorMessage = null,
+                )
+            )
+        }
+    }
+
+    fun applyScannedEquation(addAsNewCurve: Boolean = false) {
+        val state = _uiState.value
+        val raw = state.scanner.editedExpression.trim()
+            .ifEmpty { state.scanner.selectedCandidate?.expression.orEmpty() }
+        if (raw.isEmpty()) {
+            _uiState.update {
+                it.copy(scanner = it.scanner.copy(errorMessage = "Enter or scan an equation first."))
+            }
+            return
+        }
+
+        val normalized = EquationScannerEngine.normalizeOcrMathLine(raw, stripExplicitYPrefix = true)
+            .ifEmpty { raw }
+
+        val parsed = ExpressionEngine.parseRelation(normalized)
+        if (parsed is RelationParseResult.Error) {
+            _uiState.update {
+                it.copy(scanner = it.scanner.copy(errorMessage = parsed.message))
+            }
+            return
+        }
+
+        pushUndoSnapshot(state.curves)
+
+        when {
+            state.scanner.target == ScannerTarget.HOME_TO_STUDIO && !addAsNewCurve -> {
+                val id = "curve_${UUID.randomUUID().toString().take(6)}"
+                val viewport = when {
+                    normalized == "x^2" -> GraphViewport(centerX = 0.0, centerY = 3.0, xSpan = 8.0, ySpan = 8.0)
+                    normalized.contains("sqrt(9-x^2)") -> GraphViewport(centerX = 0.0, centerY = 1.5, xSpan = 10.0, ySpan = 6.0)
+                    else -> GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 16.0, ySpan = 9.0)
+                }
+                _uiState.update {
+                    it.copy(
+                        activeTab = AppTab.GRAPH,
+                        subRoute = SubRoute.NONE,
+                        curves = listOf(
+                            PlotCurve(
+                                id = id,
+                                label = "f(x)",
+                                expression = normalized,
+                                colorIndex = 0,
+                                isVisible = true,
+                            )
+                        ),
+                        selectedCurveId = id,
+                        viewport = viewport,
+                        traceX = 0.0,
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        scanner = ScannerUiState(),
+                        statusBanner = "Plotted $normalized",
+                    )
+                }
+            }
+
+            addAsNewCurve -> {
+                val labels = listOf("f", "g", "h", "p", "q", "r")
+                val index = state.curves.size
+                val label = "${labels.getOrElse(index) { "f${index + 1}" }}(x)"
+                val newId = "curve_${UUID.randomUUID().toString().take(6)}"
+                val newCurve = PlotCurve(
+                    id = newId,
+                    label = label,
+                    expression = normalized,
+                    colorIndex = index % 6,
+                    isVisible = true,
+                )
+                _uiState.update {
+                    it.copy(
+                        activeTab = AppTab.GRAPH,
+                        subRoute = SubRoute.NONE,
+                        curves = it.curves + newCurve,
+                        selectedCurveId = newId,
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        scanner = ScannerUiState(),
+                        statusBanner = "Added $label = $normalized",
+                    )
+                }
+            }
+
+            else -> {
+                val targetId = state.selectedCurveId.ifEmpty { state.curves.firstOrNull()?.id.orEmpty() }
+                val updatedCurves = if (targetId.isEmpty()) {
+                    listOf(PlotCurve("curve_scan_0", "f(x)", normalized, 0, true))
+                } else {
+                    state.curves.map { curve ->
+                        if (curve.id == targetId) curve.copy(expression = normalized, isVisible = true) else curve
+                    }
+                }
+                val selectedId = targetId.ifEmpty { updatedCurves.first().id }
+                _uiState.update {
+                    it.copy(
+                        activeTab = AppTab.GRAPH,
+                        subRoute = SubRoute.NONE,
+                        curves = updatedCurves,
+                        selectedCurveId = selectedId,
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        scanner = ScannerUiState(),
+                        statusBanner = "Inserted $normalized",
+                    )
+                }
+            }
+        }
     }
 }

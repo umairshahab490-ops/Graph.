@@ -13,13 +13,18 @@ object GraphAnalysisEngine {
         paramA: Double = 1.0,
         paramB: Double = 1.0,
     ): CurveAnalysisResult? = withContext(Dispatchers.Default) {
-        val parsed = ExpressionEngine.parse(curve.expression)
-        if (parsed !is ParseResult.Success) return@withContext null
+        val parsed = ExpressionEngine.parseRelation(curve.expression)
+        if (parsed !is RelationParseResult.Success) return@withContext null
+        val compiled = when (val rel = parsed.relation) {
+            is ParsedRelation.YOfX -> rel.expression
+            is ParsedRelation.ZOfXY -> rel.expression
+            else -> return@withContext null
+        }
         analyzeCompiled(
             curveId = curve.id,
             curveLabel = curve.label,
             expression = curve.expression,
-            compiled = parsed.expression,
+            compiled = compiled,
             viewport = viewport,
             angleMode = angleMode,
             paramA = paramA,
@@ -143,6 +148,16 @@ object GraphAnalysisEngine {
         )
     }
 
+    private fun extractFunctionOfX(raw: String): CompiledExpression? {
+        val parsed = ExpressionEngine.parseRelation(raw)
+        if (parsed !is RelationParseResult.Success) return null
+        return when (val rel = parsed.relation) {
+            is ParsedRelation.YOfX -> rel.expression
+            is ParsedRelation.ZOfXY -> rel.expression
+            else -> null
+        }
+    }
+
     fun inspectPoint(
         primaryCurve: PlotCurve,
         secondaryCurve: PlotCurve?,
@@ -152,11 +167,10 @@ object GraphAnalysisEngine {
         paramA: Double = 1.0,
         paramB: Double = 1.0,
     ): PointInspectionResult? {
-        val parsedPrimary = (ExpressionEngine.parse(primaryCurve.expression) as? ParseResult.Success)?.expression
-            ?: return null
+        val parsedPrimary = extractFunctionOfX(primaryCurve.expression) ?: return null
         val parsedSecondary = secondaryCurve
             ?.takeIf { it.isVisible && it.expression.isNotBlank() && it.id != primaryCurve.id }
-            ?.let { (ExpressionEngine.parse(it.expression) as? ParseResult.Success)?.expression }
+            ?.let { extractFunctionOfX(it.expression) }
 
         val tStart = System.nanoTime()
 
@@ -262,13 +276,20 @@ object GraphAnalysisEngine {
     ): String {
         val primary = curves.firstOrNull { it.isVisible && it.expression.isNotBlank() }
             ?: return "No active curves"
-        val parsed = ExpressionEngine.parse(primary.expression)
-        if (parsed !is ParseResult.Success) return "Syntax check pending"
+        val parsed = ExpressionEngine.parseRelation(primary.expression)
+        if (parsed !is RelationParseResult.Success) return "Syntax check pending"
+        val compiled = when (val rel = parsed.relation) {
+            is ParsedRelation.YOfX -> rel.expression
+            is ParsedRelation.ZOfXY -> return "3D surface · z(x, y)"
+            is ParsedRelation.XOfY -> return "Relation · x = f(y)"
+            is ParsedRelation.Implicit -> return "Implicit contour · F(x, y) = 0"
+            is ParsedRelation.Inequality -> return "Region ${rel.op.symbol} boundary"
+        }
         val result = analyzeCompiled(
             curveId = primary.id,
             curveLabel = primary.label,
             expression = primary.expression,
-            compiled = parsed.expression,
+            compiled = compiled,
             viewport = viewport,
             angleMode = angleMode,
         )

@@ -1,0 +1,1012 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Graph Editor — Keypad</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#004E9F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0066CC',
+        'light-on-primary-container': '#DFE8FF',
+        'light-secondary': '#495F87',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#B9CFFD',
+        'light-on-secondary-container': '#425880',
+        'light-tertiary': '#883700',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#AF4900',
+        'light-on-tertiary-container': '#FFE3D6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#191C22',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#D8D9E2',
+        'light-surface-bright': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FC',
+        'light-surface-container': '#ECEDF6',
+        'light-surface-container-high': '#E6E8F1',
+        'light-surface-container-highest': '#E1E2EB',
+        'light-on-surface': '#191C22',
+        'light-surface-variant': '#DEE2F1',
+        'light-on-surface-variant': '#414753',
+        'light-outline': '#727784',
+        'light-outline-variant': '#C1C6D5',
+        'light-inverse-surface': '#2E3037',
+        'light-inverse-on-surface': '#EFF0F9',
+        'light-inverse-primary': '#AAC7FF',
+        'dark-primary': '#AAC7FF',
+        'dark-on-primary': '#002F65',
+        'dark-primary-container': '#0066CC',
+        'dark-on-primary-container': '#DFE8FF',
+        'dark-secondary': '#B0C7F5',
+        'dark-on-secondary': '#183055',
+        'dark-secondary-container': '#334970',
+        'dark-on-secondary-container': '#A2B9E6',
+        'dark-tertiary': '#FFB692',
+        'dark-on-tertiary': '#562000',
+        'dark-tertiary-container': '#AF4900',
+        'dark-on-tertiary-container': '#FFE3D6',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#10131A',
+        'dark-on-background': '#E1E2EB',
+        'dark-surface': '#10131A',
+        'dark-surface-dim': '#10131A',
+        'dark-surface-bright': '#363940',
+        'dark-surface-container-lowest': '#0B0E14',
+        'dark-surface-container-low': '#191C22',
+        'dark-surface-container': '#1D2026',
+        'dark-surface-container-high': '#272A31',
+        'dark-surface-container-highest': '#32353C',
+        'dark-on-surface': '#E1E2EB',
+        'dark-surface-variant': '#414753',
+        'dark-on-surface-variant': '#C1C6D5',
+        'dark-outline': '#8B919E',
+        'dark-outline-variant': '#414753',
+        'dark-inverse-surface': '#E1E2EB',
+        'dark-inverse-on-surface': '#2E3037',
+        'dark-inverse-primary': '#005CBA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '22px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'sheet-enter': '240ms',
+        'sheet-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'sheet-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    sup { font-size: 0.72em; line-height: 0; position: relative; vertical-align: baseline; top: -0.45em; font-weight: 600; }
+    sub { font-size: 0.72em; line-height: 0; position: relative; vertical-align: baseline; bottom: -0.22em; }
+    #editor-canvas { touch-action: none; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col justify-between bg-light-surface-container-lowest" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- iOS Navigation Header -->
+    <header class="px-gutter-md py-gutter-sm bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm z-20">
+      <div class="flex items-center gap-gutter-xs">
+        <!-- COMPONENT: button-icon -->
+        <a href="../my-projects/MyProjects.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Open saved graphs" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-[18px]">folder_open</span>
+        </a>
+        <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+          Untitled Graph
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-gutter-xs">
+        <!-- COMPONENT: button-primary -->
+        <a href="../graph-studio/GraphStudio.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center px-gutter-md py-gutter-xs min-h-9 rounded-full bg-light-primary text-light-on-primary transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-primary-container">
+          <span data-design-text-token="label-md" class="font-body text-label-md">Save</span>
+        </a>
+
+        <button type="button" aria-label="Graph options" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-[20px]">more_horiz</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Upper Retina Graph Canvas -->
+    <main class="flex-1 flex flex-col justify-between bg-light-surface-container-lowest">
+      <div class="relative flex-1 min-h-[260px] w-full bg-light-surface-container-lowest">
+        <canvas id="editor-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+        <!-- Floating 2D / 3D Mode Switcher -->
+        <div role="tablist" aria-label="Graph dimension" class="absolute top-3 left-3 inline-flex items-center p-0.5 rounded-full bg-light-surface-container-lowest/95 border border-light-outline-variant shadow-sm z-10">
+          <button type="button" role="tab" data-editor-dim="2d" aria-selected="true" class="ed-dim-tab px-2.5 py-1 rounded-full bg-light-primary text-light-on-primary font-body text-[11px] font-medium transition-colors duration-state-change">2D</button>
+          <button type="button" role="tab" data-editor-dim="3d" aria-selected="false" class="ed-dim-tab px-2.5 py-1 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors duration-state-change">3D</button>
+        </div>
+
+        <!-- Floating 3D Angle HUD & Render Style Bar (visible in 3D mode) -->
+        <div id="ed-3d-controls" hidden class="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-gutter-xs z-10 pointer-events-none">
+          <div class="px-2.5 py-1 rounded-full bg-light-surface-container-lowest/95 border border-light-outline-variant shadow-sm pointer-events-auto">
+            <span id="ed-3d-hud" class="font-mono text-[11px] tabular-nums text-light-on-surface">θ = 36° · φ = 24°</span>
+          </div>
+          <div role="tablist" aria-label="3D render style" class="inline-flex items-center p-0.5 rounded-full bg-light-surface-container-lowest/95 border border-light-outline-variant shadow-sm pointer-events-auto">
+            <button type="button" role="tab" data-3d-style="shaded" aria-selected="true" class="ed-3d-style px-2 py-0.5 rounded-full bg-light-primary text-light-on-primary font-body text-[11px] font-medium transition-colors">Shaded</button>
+            <button type="button" role="tab" data-3d-style="wire" aria-selected="false" class="ed-3d-style px-2 py-0.5 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors">Wire</button>
+            <button type="button" role="tab" data-3d-style="points" aria-selected="false" class="ed-3d-style px-2 py-0.5 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors">Points</button>
+          </div>
+        </div>
+
+        <!-- Floating Graph Settings / Reset View Button -->
+        <button id="btn-canvas-action" type="button" aria-label="Graph settings" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-light-surface-container-lowest/95 border border-light-outline-variant shadow-sm inline-flex items-center justify-center text-light-on-surface transition-transform duration-state-change active:scale-95 z-10">
+          <span id="btn-canvas-icon" class="material-symbols-outlined text-[18px]">build</span>
+        </button>
+      </div>
+
+      <!-- Expression List Toolbar & Rows -->
+      <section aria-label="Expression list" class="bg-light-surface-container-low border-t border-light-outline-variant flex flex-col">
+        <!-- Toolbar -->
+        <div class="px-gutter-md py-gutter-xs border-b border-light-outline-variant flex items-center justify-between">
+          <div class="flex items-center gap-gutter-xs">
+            <button id="btn-add-row" type="button" aria-label="Add expression" class="w-8 h-8 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-primary inline-flex items-center justify-center active:scale-95 transition-transform duration-state-change">
+              <span class="material-symbols-outlined text-[18px]">add</span>
+            </button>
+            <button id="btn-3d-sample" type="button" class="px-2.5 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-mono text-[11px] text-light-primary hover:bg-light-surface-container active:scale-95 transition-transform duration-state-change">
+              z = sin(x)cos(y)
+            </button>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs">
+            <button type="button" aria-label="Undo" class="w-8 h-8 rounded-full text-light-on-surface-variant hover:bg-light-surface-container inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">undo</span>
+            </button>
+            <button type="button" aria-label="Redo" class="w-8 h-8 rounded-full text-light-on-surface-variant hover:bg-light-surface-container inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">redo</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs">
+            <button type="button" aria-label="Edit expressions" class="w-8 h-8 rounded-full text-light-on-surface-variant hover:bg-light-surface-container inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">settings</span>
+            </button>
+            <button type="button" aria-label="Collapse keypad" class="w-8 h-8 rounded-full text-light-on-surface-variant hover:bg-light-surface-container inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">keyboard_double_arrow_down</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Numbered Expression Rows -->
+        <div id="expr-rows-container" class="p-gutter-sm flex flex-col gap-gutter-xs bg-light-background">
+          <!-- Row 1 (Active) -->
+          <div class="flex items-stretch rounded-md bg-light-surface-container-lowest border-2 border-light-primary overflow-hidden">
+            <div class="w-9 bg-light-primary text-light-on-primary flex flex-col items-center justify-between py-gutter-xs shrink-0">
+              <span data-design-text-token="label-sm" class="font-mono text-mono-sm">1</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-light-surface-container-lowest"></span>
+            </div>
+            <input id="row-input-0" type="text" value="sin(x)" aria-label="Expression 1" class="flex-1 bg-transparent border-0 px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface focus:ring-0 focus:outline-none">
+            <button type="button" data-clear-row="0" aria-label="Clear expression 1" class="px-gutter-md text-light-on-surface-variant hover:text-light-on-surface inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </div>
+
+          <!-- Row 2 -->
+          <div class="flex items-stretch rounded-md bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden">
+            <div class="w-9 bg-light-surface-container text-light-on-surface-variant flex flex-col items-center justify-between py-gutter-xs border-r border-light-outline-variant shrink-0">
+              <span data-design-text-token="label-sm" class="font-mono text-mono-sm">2</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-light-tertiary"></span>
+            </div>
+            <input id="row-input-1" type="text" value="0.35*x" aria-label="Expression 2" class="flex-1 bg-transparent border-0 px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface focus:ring-0 focus:outline-none">
+            <button type="button" data-clear-row="1" aria-label="Clear expression 2" class="px-gutter-md text-light-on-surface-variant hover:text-light-on-surface inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Larger, Ergonomic iOS Math Keyboard -->
+      <section aria-label="Math keyboard" class="bg-light-surface-container border-t border-light-outline-variant px-gutter-sm pt-gutter-sm pb-gutter-md">
+        <div class="grid grid-cols-10 gap-1.5">
+          <!-- Row 1 -->
+          <button type="button" data-k="x" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">x</button>
+          <button type="button" data-k="y" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">y</button>
+          <button type="button" data-k="^2" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">x<sup>2</sup></button>
+          <button type="button" data-k="^" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">x<sup>y</sup></button>
+
+          <button type="button" data-k="7" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">7</button>
+          <button type="button" data-k="8" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">8</button>
+          <button type="button" data-k="9" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">9</button>
+          <button type="button" data-k="/" class="min-h-12 rounded-sm bg-light-secondary-container font-mono text-title-md text-light-on-secondary-container active:scale-95 transition-transform duration-state-change">÷</button>
+
+          <button type="button" data-k="sin(" class="col-span-2 min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-body text-label-md text-light-primary active:scale-95 transition-transform duration-state-change">funcs</button>
+
+          <!-- Row 2 -->
+          <button type="button" data-k="(" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">(</button>
+          <button type="button" data-k=")" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">)</button>
+          <button type="button" data-k="&lt;" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">&lt;</button>
+          <button type="button" data-k="&gt;" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">&gt;</button>
+
+          <button type="button" data-k="4" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">4</button>
+          <button type="button" data-k="5" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">5</button>
+          <button type="button" data-k="6" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">6</button>
+          <button type="button" data-k="*" class="min-h-12 rounded-sm bg-light-secondary-container font-mono text-title-md text-light-on-secondary-container active:scale-95 transition-transform duration-state-change">×</button>
+
+          <button type="button" data-move="-1" aria-label="Move cursor left" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface active:scale-95 transition-transform duration-state-change inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+          </button>
+          <button type="button" data-move="1" aria-label="Move cursor right" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface active:scale-95 transition-transform duration-state-change inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+          </button>
+
+          <!-- Row 3 -->
+          <button type="button" data-k="abs(" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">|x|</button>
+          <button type="button" data-k="," class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">,</button>
+          <button type="button" data-k="&lt;=" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">≤</button>
+          <button type="button" data-k="&gt;=" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">≥</button>
+
+          <button type="button" data-k="1" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">1</button>
+          <button type="button" data-k="2" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">2</button>
+          <button type="button" data-k="3" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">3</button>
+          <button type="button" data-k="-" class="min-h-12 rounded-sm bg-light-secondary-container font-mono text-title-md text-light-on-secondary-container active:scale-95 transition-transform duration-state-change">−</button>
+
+          <button type="button" data-action="backspace" aria-label="Backspace" class="col-span-2 min-h-12 rounded-sm bg-light-surface-container-high text-light-on-surface active:scale-95 transition-transform duration-state-change inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]">backspace</span>
+          </button>
+
+          <!-- Row 4 -->
+          <button type="button" data-k class="min-h-12 rounded-sm bg-light-surface-container-high font-body text-label-sm text-light-on-surface active:scale-95 transition-transform duration-state-change">ABC</button>
+          <button type="button" data-k="sqrt(" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">√</button>
+          <button type="button" data-k="pi" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">π</button>
+          <button type="button" data-k="e" class="min-h-12 rounded-sm bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface active:scale-95 transition-transform duration-state-change">e</button>
+
+          <button type="button" data-k="0" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md tabular-nums text-light-on-surface active:scale-95 transition-transform duration-state-change">0</button>
+          <button type="button" data-k="." class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md text-light-on-surface active:scale-95 transition-transform duration-state-change">.</button>
+          <button type="button" data-k="=" class="min-h-12 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-mono text-title-md text-light-on-surface active:scale-95 transition-transform duration-state-change">=</button>
+          <button type="button" data-k="+" class="min-h-12 rounded-sm bg-light-secondary-container font-mono text-title-md text-light-on-secondary-container active:scale-95 transition-transform duration-state-change">+</button>
+
+          <button type="button" data-action="enter" aria-label="Plot expression" class="col-span-2 min-h-12 rounded-sm bg-light-primary text-light-on-primary active:scale-95 transition-transform duration-state-change hover:bg-light-primary-container inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-[22px]">keyboard_return</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom iOS Tab Bar -->
+    <nav aria-label="Primary navigation" class="bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-sm py-gutter-sm">
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Primary navigation" class="grid grid-cols-5 items-center">
+          <a href="../home/Home.html" role="tab" id="tab-home" aria-selected="false" aria-controls="panel-home" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Lab</span>
+          </a>
+          <a href="../graph-studio/GraphStudio.html" role="tab" id="tab-graph" aria-selected="true" aria-controls="panel-graph" tabindex="0" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">show_chart</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Graph</span>
+          </a>
+          <a href="../physics-lab/PhysicsLab.html" role="tab" id="tab-physics" aria-selected="false" aria-controls="panel-physics" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">science</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Physics</span>
+          </a>
+          <a href="../calculator/Calculator.html" role="tab" id="tab-calc" aria-selected="false" aria-controls="panel-calc" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">calculate</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Calc</span>
+          </a>
+          <a href="../my-projects/MyProjects.html" role="tab" id="tab-projects" aria-selected="false" aria-controls="panel-projects" tabindex="-1" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">folder</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm">Projects</span>
+          </a>
+        </div>
+        <div role="tabpanel" id="panel-graph" aria-labelledby="tab-graph" tabindex="0" class="hidden"></div>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('editor-canvas');
+      const ctx = canvas.getContext('2d');
+      const rowsContainer = document.getElementById('expr-rows-container');
+      const btnAddRow = document.getElementById('btn-add-row');
+      const palette = ['#004E9F', '#883700', '#1E7A46', '#6D28D9', '#0E7490', '#B91C1C'];
+      let activeInput = document.getElementById('row-input-0');
+
+      const bounds = { xMin: -10, xMax: 10, yMin: -6, yMax: 6 };
+
+      function normalizeMath(expr) {
+        let s = (expr || '').trim();
+        if (!s) return '';
+        s = s
+          .replace(/[−–]/g, '-')
+          .replace(/×/g, '*')
+          .replace(/÷/g, '/')
+          .replace(/π/g, 'pi')
+          .replace(/√\s*\(/g, 'sqrt(')
+          .replace(/√([a-zA-Z0-9_.]+)/g, 'sqrt($1)')
+          .replace(/²/g, '^2')
+          .replace(/³/g, '^3')
+          .replace(/\|([^|]+)\|/g, 'abs($1)');
+
+        const funcs = ['asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sqrt', 'floor', 'ceil', 'round', 'sin', 'cos', 'tan', 'abs', 'log', 'ln', 'exp'];
+        const tag = (idx) => `__FN${String.fromCharCode(65 + idx)}__`;
+        funcs.forEach((f, idx) => {
+          s = s.replace(new RegExp('\\b' + f + '\\s*\\(', 'gi'), tag(idx) + '(');
+        });
+        s = s.replace(/\bpi\b/gi, '__PI__').replace(/\be\b/g, '__E__');
+
+        s = s
+          .replace(/(\d)([a-zA-Z_])/g, '$1*$2')
+          .replace(/(\d|\)|[xy]|__PI__|__E__)\s*\(/g, '$1*(')
+          .replace(/\)\s*([a-zA-Z0-9_])/g, ')*$1')
+          .replace(/([xy])\s+([xy])/g, '$1*$2')
+          .replace(/\b([xy])(__FN[A-Z]+__|__PI__|__E__)/g, '$1*$2')
+          .replace(/(__PI__|__E__)([xy\d])/g, '$1*$2');
+
+        const map = {
+          asin: 'Math.asin', acos: 'Math.acos', atan: 'Math.atan',
+          sinh: 'Math.sinh', cosh: 'Math.cosh', tanh: 'Math.tanh',
+          sqrt: 'Math.sqrt', floor: 'Math.floor', ceil: 'Math.ceil', round: 'Math.round',
+          sin: 'Math.sin', cos: 'Math.cos', tan: 'Math.tan',
+          abs: 'Math.abs', log: 'Math.log10', ln: 'Math.log', exp: 'Math.exp'
+        };
+        funcs.forEach((f, idx) => {
+          s = s.replace(new RegExp(tag(idx) + '\\(', 'g'), map[f] + '(');
+        });
+        return s.replace(/__PI__/g, 'Math.PI').replace(/__E__/g, 'Math.E').replace(/\^/g, '**');
+      }
+
+      function makeEvaluator(jsExpr) {
+        if (!jsExpr) return null;
+        try {
+          const fn = new Function('x', 'y', 'return (' + jsExpr + ');');
+          return (x, y = 0) => {
+            try {
+              const v = fn(x, y);
+              return Number.isFinite(v) ? v : NaN;
+            } catch {
+              return NaN;
+            }
+          };
+        } catch {
+          return null;
+        }
+      }
+
+      function parseEquation(raw) {
+        const s = (raw || '').trim().replace(/≤/g, '<=').replace(/≥/g, '>=');
+        if (!s) return null;
+
+        const ineqMatch = s.match(/^(.*?)(<=|>=|<|>)(.*)$/);
+        if (ineqMatch) {
+          const lhs = normalizeMath(ineqMatch[1]);
+          const op = ineqMatch[2];
+          const rhs = normalizeMath(ineqMatch[3]);
+          const fDiff = makeEvaluator(`(${lhs}) - (${rhs})`);
+          return fDiff ? { kind: 'ineq', op, fDiff } : null;
+        }
+
+        const eqIdx = s.indexOf('=');
+        if (eqIdx !== -1) {
+          const lhsRaw = s.slice(0, eqIdx).trim();
+          const rhsRaw = s.slice(eqIdx + 1).trim();
+          if (/^(z|f\s*\(\s*x\s*,\s*y\s*\)|g\s*\(\s*x\s*,\s*y\s*\))$/i.test(lhsRaw)) {
+            const fn = makeEvaluator(normalizeMath(rhsRaw));
+            return fn ? { kind: 'z_of_xy', fn } : null;
+          }
+          if (/^(y|f\s*\(\s*x\s*\)|g\s*\(\s*x\s*\)|h\s*\(\s*x\s*\))$/i.test(lhsRaw)) {
+            const fn = makeEvaluator(normalizeMath(rhsRaw));
+            return fn ? { kind: 'y_of_x', fn } : null;
+          }
+          if (/^x$/i.test(lhsRaw)) {
+            const fn = makeEvaluator(normalizeMath(rhsRaw));
+            return fn ? { kind: 'x_of_y', fn } : null;
+          }
+          const lhs = normalizeMath(lhsRaw);
+          const rhs = normalizeMath(rhsRaw);
+          const fDiff = makeEvaluator(`(${lhs}) - (${rhs})`);
+          return fDiff ? { kind: 'implicit', fDiff } : null;
+        }
+
+        const fn = makeEvaluator(normalizeMath(s));
+        return fn ? { kind: 'y_of_x', fn } : null;
+      }
+
+      function setActiveRow(inputEl) {
+        activeInput = inputEl;
+        rowsContainer.querySelectorAll('input').forEach((inp) => {
+          const row = inp.parentElement;
+          const badge = row.firstElementChild;
+          if (inp === activeInput) {
+            row.className = 'flex items-stretch rounded-md bg-light-surface-container-lowest border-2 border-light-primary overflow-hidden';
+            badge.className = 'w-9 bg-light-primary text-light-on-primary flex flex-col items-center justify-between py-gutter-xs shrink-0';
+          } else {
+            row.className = 'flex items-stretch rounded-md bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden';
+            badge.className = 'w-9 bg-light-surface-container text-light-on-surface-variant flex flex-col items-center justify-between py-gutter-xs border-r border-light-outline-variant shrink-0';
+          }
+        });
+      }
+
+      function bindRowEvents(rowEl) {
+        const inp = rowEl.querySelector('input');
+        const clr = rowEl.querySelector('[data-clear-row]');
+        inp.addEventListener('focus', () => setActiveRow(inp));
+        inp.addEventListener('input', render);
+        clr.addEventListener('click', () => {
+          inp.value = '';
+          inp.focus();
+          render();
+        });
+      }
+
+      rowsContainer.querySelectorAll(':scope > div').forEach(bindRowEvents);
+
+      if (btnAddRow) {
+        btnAddRow.addEventListener('click', () => {
+          const idx = rowsContainer.children.length;
+          const color = palette[idx % palette.length];
+          const row = document.createElement('div');
+          row.className = 'flex items-stretch rounded-md bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden';
+          row.innerHTML = `
+            <div class="w-9 bg-light-surface-container text-light-on-surface-variant flex flex-col items-center justify-between py-gutter-xs border-r border-light-outline-variant shrink-0">
+              <span data-design-text-token="label-sm" class="font-mono text-mono-sm">${idx + 1}</span>
+              <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${color};"></span>
+            </div>
+            <input
+              id="row-input-${idx}"
+              type="text"
+              value=""
+              placeholder="e.g. x^2 + y^2 = 9"
+              aria-label="Expression ${idx + 1}"
+              class="flex-1 bg-transparent border-0 px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface focus:ring-0 focus:outline-none"
+            >
+            <button
+              type="button"
+              data-clear-row="${idx}"
+              aria-label="Clear expression ${idx + 1}"
+              class="px-gutter-md text-light-on-surface-variant hover:text-light-on-surface inline-flex items-center justify-center"
+            >
+              <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          `;
+          rowsContainer.appendChild(row);
+          bindRowEvents(row);
+          const newInp = row.querySelector('input');
+          setActiveRow(newInp);
+          newInp.focus();
+        });
+      }
+
+      let dimMode = '2d';
+      let style3d = 'shaded';
+      let azDeg = 36;
+      let elDeg = 24;
+      let zoom3d = 1.0;
+
+      function render() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const rect = canvas.getBoundingClientRect();
+        const w = rect.width || 390;
+        const h = rect.height || 260;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+
+        if (dimMode === '3d') {
+          render3D(w, h);
+          return;
+        }
+
+        const sx = (x) => ((x - bounds.xMin) / (bounds.xMax - bounds.xMin)) * w;
+        const sy = (y) => h - ((y - bounds.yMin) / (bounds.yMax - bounds.yMin)) * h;
+        const xSpan = bounds.xMax - bounds.xMin;
+        const ySpan = bounds.yMax - bounds.yMin;
+
+        // Minor gridlines (step 1)
+        ctx.strokeStyle = '#F2F3FC';
+        ctx.lineWidth = 0.5;
+        for (let xv = Math.ceil(bounds.xMin); xv <= bounds.xMax; xv += 1) {
+          const px = sx(xv);
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+        }
+        for (let yv = Math.ceil(bounds.yMin); yv <= bounds.yMax; yv += 1) {
+          const py = sy(yv);
+          ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+        }
+
+        // Major gridlines (step 5)
+        ctx.strokeStyle = '#DEE2F1';
+        ctx.lineWidth = 0.75;
+        for (let xv = Math.ceil(bounds.xMin / 5) * 5; xv <= bounds.xMax; xv += 5) {
+          const px = sx(xv);
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+        }
+        for (let yv = Math.ceil(bounds.yMin / 5) * 5; yv <= bounds.yMax; yv += 5) {
+          const py = sy(yv);
+          ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+        }
+
+        // Axes
+        ctx.strokeStyle = '#727784';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx(0), 0); ctx.lineTo(sx(0), h);
+        ctx.moveTo(0, sy(0)); ctx.lineTo(w, sy(0));
+        ctx.stroke();
+
+        // Tick labels
+        ctx.fillStyle = '#414753';
+        ctx.font = '500 11px "Source Code Pro", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        [-5, 5].forEach((xv) => ctx.fillText(String(xv), sx(xv), sy(0) + 4));
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        [-5, 5].forEach((yv) => ctx.fillText(String(yv), sx(0) - 5, sy(yv)));
+        ctx.fillText('0', sx(0) - 5, sy(0) + 10);
+
+        function drawImplicitContour(fDiff, color, dashed) {
+          const cols = 120;
+          const rows = 90;
+          const dx = xSpan / cols;
+          const dy = ySpan / rows;
+          const grid = new Float64Array((cols + 1) * (rows + 1));
+          for (let j = 0; j <= rows; j++) {
+            const y = bounds.yMin + j * dy;
+            for (let i = 0; i <= cols; i++) {
+              grid[j * (cols + 1) + i] = fDiff(bounds.xMin + i * dx, y);
+            }
+          }
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.lineJoin = 'round';
+          if (dashed) ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          const interp = (a, bVal, v1, v2) => {
+            const d = v2 - v1;
+            if (Math.abs(d) < 1e-12) return (a + bVal) * 0.5;
+            return a + ((0 - v1) / d) * (bVal - a);
+          };
+          for (let j = 0; j < rows; j++) {
+            const y0 = bounds.yMin + j * dy;
+            const y1 = y0 + dy;
+            for (let i = 0; i < cols; i++) {
+              const x0 = bounds.xMin + i * dx;
+              const x1 = x0 + dx;
+              const v00 = grid[j * (cols + 1) + i];
+              const v10 = grid[j * (cols + 1) + i + 1];
+              const v11 = grid[(j + 1) * (cols + 1) + i + 1];
+              const v01 = grid[(j + 1) * (cols + 1) + i];
+              if (!Number.isFinite(v00) || !Number.isFinite(v10) || !Number.isFinite(v11) || !Number.isFinite(v01)) continue;
+              const pts = [];
+              if ((v00 <= 0 && v10 > 0) || (v00 > 0 && v10 <= 0)) pts.push([interp(x0, x1, v00, v10), y0]);
+              if ((v10 <= 0 && v11 > 0) || (v10 > 0 && v11 <= 0)) pts.push([x1, interp(y0, y1, v10, v11)]);
+              if ((v01 <= 0 && v11 > 0) || (v01 > 0 && v11 <= 0)) pts.push([interp(x0, x1, v01, v11), y1]);
+              if ((v00 <= 0 && v01 > 0) || (v00 > 0 && v01 <= 0)) pts.push([x0, interp(y0, y1, v00, v01)]);
+              if (pts.length >= 2) {
+                ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+                ctx.lineTo(sx(pts[1][0]), sy(pts[1][1]));
+                if (pts.length === 4) {
+                  ctx.moveTo(sx(pts[2][0]), sy(pts[2][1]));
+                  ctx.lineTo(sx(pts[3][0]), sy(pts[3][1]));
+                }
+              }
+            }
+          }
+          ctx.stroke();
+          if (dashed) ctx.setLineDash([]);
+        }
+
+        // Graph every expression row
+        const samples = 480;
+        const inputs = Array.from(rowsContainer.querySelectorAll('input'));
+        inputs.forEach((inp, idx) => {
+          const color = palette[idx % palette.length];
+          const eq = parseEquation(inp.value);
+          if (!eq) return;
+
+          if (eq.kind === 'y_of_x' || eq.kind === 'z_of_xy') {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            let penDown = false;
+            let prevY = NaN;
+            for (let i = 0; i <= samples; i++) {
+              const x = bounds.xMin + (i / samples) * xSpan;
+              const y = eq.fn(x, 0);
+              if (!Number.isFinite(y) || (penDown && Math.abs(y - prevY) > ySpan * 0.85)) {
+                penDown = false;
+                prevY = NaN;
+                continue;
+              }
+              const px = sx(x);
+              const py = sy(y);
+              if (!penDown) { ctx.moveTo(px, py); penDown = true; }
+              else ctx.lineTo(px, py);
+              prevY = y;
+            }
+            ctx.stroke();
+          } else if (eq.kind === 'x_of_y') {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            let penDown = false;
+            let prevX = NaN;
+            for (let i = 0; i <= samples; i++) {
+              const y = bounds.yMin + (i / samples) * ySpan;
+              const x = eq.fn(0, y);
+              if (!Number.isFinite(x) || (penDown && Math.abs(x - prevX) > xSpan * 0.85)) {
+                penDown = false;
+                prevX = NaN;
+                continue;
+              }
+              const px = sx(x);
+              const py = sy(y);
+              if (!penDown) { ctx.moveTo(px, py); penDown = true; }
+              else ctx.lineTo(px, py);
+              prevX = x;
+            }
+            ctx.stroke();
+          } else if (eq.kind === 'implicit') {
+            drawImplicitContour(eq.fDiff, color, false);
+          } else if (eq.kind === 'ineq') {
+            const cols = 68;
+            const rows = 48;
+            const cellW = w / cols;
+            const cellH = h / rows;
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.globalAlpha = 0.14;
+            for (let j = 0; j < rows; j++) {
+              const y = bounds.yMax - ((j + 0.5) / rows) * ySpan;
+              for (let i = 0; i < cols; i++) {
+                const x = bounds.xMin + ((i + 0.5) / cols) * xSpan;
+                const d = eq.fDiff(x, y);
+                if (!Number.isFinite(d)) continue;
+                const ok = eq.op === '<' ? d < 0 : eq.op === '<=' ? d <= 0 : eq.op === '>' ? d > 0 : d >= 0;
+                if (ok) ctx.fillRect(i * cellW, j * cellH, cellW + 0.6, cellH + 0.6);
+              }
+            }
+            ctx.restore();
+            drawImplicitContour(eq.fDiff, color, eq.op === '<' || eq.op === '>');
+          }
+        });
+      }
+
+      function render3D(w, h) {
+        const inputs = Array.from(rowsContainer.querySelectorAll('input'));
+        const targetInput = (activeInput && activeInput.value.trim()) ? activeInput : inputs.find((i) => i.value.trim());
+        const eq = targetInput ? parseEquation(targetInput.value) : null;
+        const evalZ = (x, y) => {
+          if (!eq) return NaN;
+          if (eq.fn) return eq.fn(x, y);
+          if (eq.fDiff) return eq.fDiff(x, y);
+          return NaN;
+        };
+
+        const N = 18;
+        const rMin = -3.4, rMax = 3.4;
+        const grid = [];
+        let zMin = Infinity, zMax = -Infinity;
+        for (let i = 0; i <= N; i++) {
+          const row = [];
+          const x = rMin + ((rMax - rMin) * i) / N;
+          for (let j = 0; j <= N; j++) {
+            const y = rMin + ((rMax - rMin) * j) / N;
+            const z = evalZ(x, y);
+            row.push({ x, y, z });
+            if (Number.isFinite(z)) {
+              if (z < zMin) zMin = z;
+              if (z > zMax) zMax = z;
+            }
+          }
+          grid.push(row);
+        }
+        if (!Number.isFinite(zMin) || !Number.isFinite(zMax)) { zMin = -1; zMax = 1; }
+        const zSpan = Math.max(zMax - zMin, 1e-4);
+
+        const az = (azDeg * Math.PI) / 180;
+        const el = (elDeg * Math.PI) / 180;
+        const cosA = Math.cos(az), sinA = Math.sin(az);
+        const cosE = Math.cos(el), sinE = Math.sin(el);
+        const scale = Math.min(w, h) * 0.088 * zoom3d;
+        const cx = w * 0.5;
+        const cy = h * 0.53;
+
+        function project(x, y, zRaw) {
+          const zNorm = ((zRaw - zMin) / zSpan - 0.5) * 3.0;
+          const x1 = x * cosA - y * sinA;
+          const y1 = x * sinA + y * cosA;
+          const y2 = y1 * sinE - zNorm * cosE;
+          return { sx: cx + x1 * scale, sy: cy + y2 * scale, depth: y1 * cosE + zNorm * sinE };
+        }
+
+        // Subtle bounding base & axes
+        ctx.strokeStyle = '#DEE2F1';
+        ctx.lineWidth = 1;
+        const c00 = project(rMin, rMin, zMin);
+        const c10 = project(rMax, rMin, zMin);
+        const c11 = project(rMax, rMax, zMin);
+        const c01 = project(rMin, rMax, zMin);
+        ctx.beginPath();
+        ctx.moveTo(c00.sx, c00.sy); ctx.lineTo(c10.sx, c10.sy);
+        ctx.lineTo(c11.sx, c11.sy); ctx.lineTo(c01.sx, c01.sy);
+        ctx.closePath();
+        ctx.stroke();
+
+        // Axes labels
+        const axX = project(rMax * 1.05, 0, zMin);
+        const axY = project(0, rMax * 1.05, zMin);
+        const axZ = project(0, 0, zMax);
+        const origin = project(0, 0, zMin);
+        ctx.strokeStyle = '#C1C6D5';
+        ctx.beginPath();
+        ctx.moveTo(origin.sx, origin.sy); ctx.lineTo(axX.sx, axX.sy);
+        ctx.moveTo(origin.sx, origin.sy); ctx.lineTo(axY.sx, axY.sy);
+        ctx.moveTo(origin.sx, origin.sy); ctx.lineTo(axZ.sx, axZ.sy);
+        ctx.stroke();
+
+        ctx.fillStyle = '#414753';
+        ctx.font = '600 10px "Source Code Pro", monospace';
+        ctx.fillText('x', axX.sx + 4, axX.sy);
+        ctx.fillText('y', axY.sx + 4, axY.sy);
+        ctx.fillText('z', axZ.sx + 4, axZ.sy - 4);
+
+        if (style3d === 'points') {
+          for (let i = 0; i <= N; i++) {
+            for (let j = 0; j <= N; j++) {
+              const pt = grid[i][j];
+              if (!Number.isFinite(pt.z)) continue;
+              const p = project(pt.x, pt.y, pt.z);
+              const t = Math.max(0, Math.min(1, (pt.z - zMin) / zSpan));
+              const r = Math.round(28 + t * 145);
+              const gr = Math.round(88 + t * 55);
+              const bl = Math.round(168 - t * 95);
+              ctx.fillStyle = `rgb(${r}, ${gr}, ${bl})`;
+              ctx.beginPath();
+              ctx.arc(p.sx, p.sy, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        } else {
+          const quads = [];
+          for (let i = 0; i < N; i++) {
+            for (let j = 0; j < N; j++) {
+              const a = grid[i][j], b = grid[i + 1][j], c = grid[i + 1][j + 1], d = grid[i][j + 1];
+              if (![a.z, b.z, c.z, d.z].every(Number.isFinite)) continue;
+              const pa = project(a.x, a.y, a.z);
+              const pb = project(b.x, b.y, b.z);
+              const pc = project(c.x, c.y, c.z);
+              const pd = project(d.x, d.y, d.z);
+              const avgZ = ((a.z + b.z + c.z + d.z) * 0.25 - zMin) / zSpan;
+              const depth = (pa.depth + pb.depth + pc.depth + pd.depth) * 0.25;
+              quads.push({ pa, pb, pc, pd, avgZ, depth });
+            }
+          }
+          quads.sort((u, v) => v.depth - u.depth);
+
+          for (const q of quads) {
+            const t = Math.max(0, Math.min(1, q.avgZ));
+            const r = Math.round(28 + t * 145);
+            const gr = Math.round(88 + t * 55);
+            const bl = Math.round(168 - t * 95);
+            ctx.beginPath();
+            ctx.moveTo(q.pa.sx, q.pa.sy);
+            ctx.lineTo(q.pb.sx, q.pb.sy);
+            ctx.lineTo(q.pc.sx, q.pc.sy);
+            ctx.lineTo(q.pd.sx, q.pd.sy);
+            ctx.closePath();
+            if (style3d === 'shaded') {
+              ctx.fillStyle = `rgba(${r}, ${gr}, ${bl}, 0.86)`;
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+              ctx.lineWidth = 0.7;
+              ctx.stroke();
+            } else {
+              ctx.strokeStyle = `rgba(${r}, ${gr}, ${bl}, 0.85)`;
+              ctx.lineWidth = 0.9;
+              ctx.stroke();
+            }
+          }
+        }
+
+        const hudEl = document.getElementById('ed-3d-hud');
+        if (hudEl) hudEl.textContent = `θ = ${Math.round(azDeg)}° · φ = ${Math.round(elDeg)}°`;
+      }
+
+      // 2D / 3D Mode Switching & 3D Style Controls
+      const ed3dControls = document.getElementById('ed-3d-controls');
+      const btnCanvasAction = document.getElementById('btn-canvas-action');
+      const btnCanvasIcon = document.getElementById('btn-canvas-icon');
+      const btn3dSample = document.getElementById('btn-3d-sample');
+
+      function setEditorDim(mode) {
+        dimMode = mode;
+        document.querySelectorAll('.ed-dim-tab').forEach((b) => {
+          const active = b.getAttribute('data-editor-dim') === mode;
+          b.setAttribute('aria-selected', String(active));
+          b.className = active
+            ? 'ed-dim-tab px-2.5 py-1 rounded-full bg-light-primary text-light-on-primary font-body text-[11px] font-medium transition-colors duration-state-change'
+            : 'ed-dim-tab px-2.5 py-1 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors duration-state-change';
+        });
+        if (ed3dControls) ed3dControls.hidden = mode !== '3d';
+        if (btnCanvasIcon) btnCanvasIcon.textContent = mode === '3d' ? 'refresh' : 'build';
+        if (btnCanvasAction) btnCanvasAction.setAttribute('aria-label', mode === '3d' ? 'Reset 3D camera' : 'Graph settings');
+        render();
+      }
+
+      document.querySelectorAll('.ed-dim-tab').forEach((btn) => {
+        btn.addEventListener('click', () => setEditorDim(btn.getAttribute('data-editor-dim')));
+      });
+
+      document.querySelectorAll('.ed-3d-style').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          style3d = btn.getAttribute('data-3d-style');
+          document.querySelectorAll('.ed-3d-style').forEach((b) => {
+            const active = b === btn;
+            b.setAttribute('aria-selected', String(active));
+            b.className = active
+              ? 'ed-3d-style px-2 py-0.5 rounded-full bg-light-primary text-light-on-primary font-body text-[11px] font-medium transition-colors'
+              : 'ed-3d-style px-2 py-0.5 rounded-full text-light-on-surface-variant font-body text-[11px] font-medium transition-colors';
+          });
+          render();
+        });
+      });
+
+      if (btn3dSample) {
+        btn3dSample.addEventListener('click', () => {
+          if (activeInput) {
+            activeInput.value = 'z = sin(x)*cos(y)';
+            activeInput.focus();
+          }
+          setEditorDim('3d');
+        });
+      }
+
+      if (btnCanvasAction) {
+        btnCanvasAction.addEventListener('click', () => {
+          if (dimMode === '3d') {
+            azDeg = 36; elDeg = 24; zoom3d = 1.0;
+          } else {
+            bounds.xMin = -10; bounds.xMax = 10; bounds.yMin = -6; bounds.yMax = 6;
+          }
+          render();
+        });
+      }
+
+      // Pan & Zoom (2D) / Orbit & Zoom (3D) on Editor Canvas
+      let dragging = false;
+      let lastPt = { x: 0, y: 0 };
+      canvas.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastPt = { x: e.clientX, y: e.clientY };
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastPt.x;
+        const dy = e.clientY - lastPt.y;
+        lastPt = { x: e.clientX, y: e.clientY };
+        if (dimMode === '3d') {
+          azDeg = (azDeg + dx * 0.6 + 360) % 360;
+          elDeg = Math.max(-80, Math.min(80, elDeg + dy * 0.5));
+        } else {
+          const rect = canvas.getBoundingClientRect();
+          const wx = (dx / (rect.width || 390)) * (bounds.xMax - bounds.xMin);
+          const wy = (dy / (rect.height || 260)) * (bounds.yMax - bounds.yMin);
+          bounds.xMin -= wx; bounds.xMax -= wx;
+          bounds.yMin += wy; bounds.yMax += wy;
+        }
+        render();
+      });
+      canvas.addEventListener('pointerup', () => { dragging = false; });
+      canvas.addEventListener('pointercancel', () => { dragging = false; });
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (dimMode === '3d') {
+          zoom3d = Math.max(0.55, Math.min(2.2, zoom3d * (e.deltaY > 0 ? 0.92 : 1.08)));
+        } else {
+          const factor = e.deltaY > 0 ? 1.12 : 0.89;
+          const cx = (bounds.xMin + bounds.xMax) / 2;
+          const cy = (bounds.yMin + bounds.yMax) / 2;
+          const hw = ((bounds.xMax - bounds.xMin) / 2) * factor;
+          const hh = ((bounds.yMax - bounds.yMin) / 2) * factor;
+          bounds.xMin = cx - hw; bounds.xMax = cx + hw;
+          bounds.yMin = cy - hh; bounds.yMax = cy + hh;
+        }
+        render();
+      }, { passive: false });
+
+      document.querySelectorAll('[data-k]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tok = btn.getAttribute('data-k');
+          if (!tok || !activeInput) return;
+          const s = activeInput.selectionStart ?? activeInput.value.length;
+          const e = activeInput.selectionEnd ?? activeInput.value.length;
+          activeInput.value = activeInput.value.slice(0, s) + tok + activeInput.value.slice(e);
+          activeInput.focus();
+          render();
+        });
+      });
+
+      document.querySelector('[data-action="backspace"]').addEventListener('click', () => {
+        if (!activeInput) return;
+        activeInput.value = activeInput.value.slice(0, -1);
+        activeInput.focus();
+        render();
+      });
+
+      document.querySelector('[data-action="enter"]').addEventListener('click', render);
+      window.addEventListener('resize', render);
+      render();
+    })();
+  </script>
+
+
+</body></html>

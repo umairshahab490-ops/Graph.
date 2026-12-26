@@ -50,8 +50,11 @@ import com.example.math.AngleMode
 import com.example.math.ExpressionEngine
 import com.example.math.GraphAnalysisEngine
 import com.example.math.GraphViewport
+import com.example.math.NumberFormatMode
 import com.example.math.ParseResult
 import com.example.math.PlotCurve
+import com.example.ui.components.NumberFormatToggle
+import com.example.ui.components.formatMathAnnotatedString
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
@@ -63,11 +66,13 @@ fun InspectionDetailScreen(
     selectedCurveId: String,
     viewport: GraphViewport,
     angleMode: AngleMode,
+    numberFormatMode: NumberFormatMode,
     traceX: Double,
     paramA: Double,
     paramB: Double,
     onBack: () -> Unit,
     onToggleAngleMode: () -> Unit,
+    onNumberFormatChange: (NumberFormatMode) -> Unit,
     onTraceXChange: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -264,7 +269,7 @@ fun InspectionDetailScreen(
                                     .background(primaryColor),
                             )
                             Text(
-                                text = "${primaryCurve.label} = ${primaryCurve.expression}",
+                                text = formatMathAnnotatedString("${primaryCurve.label} = ${primaryCurve.expression}"),
                                 style = MonoSmallStyle,
                                 color = colorScheme.onSurface,
                             )
@@ -448,7 +453,7 @@ fun InspectionDetailScreen(
                                         color = colorScheme.onSurfaceVariant,
                                     )
                                     Text(
-                                        text = "x = ${ExpressionEngine.formatNumber(clampedTraceX, 4)}",
+                                        text = "x = ${ExpressionEngine.formatValue(clampedTraceX, numberFormatMode, decimals = 4, fixedDecimals = true, allowPi = true, angleMode = angleMode)}",
                                         style = MonoSmallStyle,
                                         color = colorScheme.primary,
                                         modifier = Modifier.testTag("inspection_scrubber_value"),
@@ -467,26 +472,50 @@ fun InspectionDetailScreen(
 
                 // Point Analysis 2x2 Readout Grid
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Point Analysis",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Point Analysis",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                        NumberFormatToggle(
+                            mode = numberFormatMode,
+                            onModeChange = onNumberFormatChange,
+                            testTagPrefix = "inspection_format",
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         InspectionMetricCard(
                             label = "Coordinate x",
-                            value = ExpressionEngine.formatNumber(clampedTraceX, 4),
+                            value = ExpressionEngine.formatValue(
+                                value = clampedTraceX,
+                                formatMode = numberFormatMode,
+                                decimals = 4,
+                                fixedDecimals = true,
+                                allowPi = true,
+                                angleMode = angleMode,
+                            ),
                             note = if (angleMode == AngleMode.RAD) "Radians" else "Degrees",
                             noteColor = colorScheme.primary,
                             modifier = Modifier.weight(1f),
                         )
                         InspectionMetricCard(
                             label = "Value ${primaryCurve.label}",
-                            value = ExpressionEngine.formatNumber(fxVal, 4),
+                            value = ExpressionEngine.formatValue(
+                                value = fxVal,
+                                formatMode = numberFormatMode,
+                                decimals = 4,
+                                fixedDecimals = true,
+                            ),
                             note = yNote,
                             noteColor = colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
@@ -498,14 +527,24 @@ fun InspectionDetailScreen(
                     ) {
                         InspectionMetricCard(
                             label = "Derivative f'(x)",
-                            value = ExpressionEngine.formatNumber(dyVal, 4),
+                            value = ExpressionEngine.formatValue(
+                                value = dyVal,
+                                formatMode = numberFormatMode,
+                                decimals = 4,
+                                fixedDecimals = true,
+                            ),
                             note = dyNote,
                             noteColor = colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
                         InspectionMetricCard(
                             label = "Curvature f''(x)",
-                            value = ExpressionEngine.formatNumber(d2yVal, 4),
+                            value = ExpressionEngine.formatValue(
+                                value = d2yVal,
+                                formatMode = numberFormatMode,
+                                decimals = 4,
+                                fixedDecimals = true,
+                            ),
                             note = d2yNote,
                             noteColor = colorScheme.tertiary,
                             modifier = Modifier.weight(1f),
@@ -561,7 +600,7 @@ fun InspectionDetailScreen(
                                 ) {
                                     Text(
                                         text = if (nearestRoot != null) {
-                                            "x = ${ExpressionEngine.formatNumber(nearestRoot, 4)}"
+                                            "x = ${ExpressionEngine.formatValue(nearestRoot, numberFormatMode, decimals = 4, fixedDecimals = true, allowPi = true, angleMode = angleMode)}"
                                         } else {
                                             "None in view"
                                         },
@@ -597,7 +636,7 @@ fun InspectionDetailScreen(
                                             color = colorScheme.onSurface,
                                         )
                                         Text(
-                                            text = "${primaryCurve.expression} = ${secondaryCurve.expression}",
+                                            text = formatMathAnnotatedString("${primaryCurve.expression} = ${secondaryCurve.expression}"),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colorScheme.onSurfaceVariant,
                                         )
@@ -608,7 +647,7 @@ fun InspectionDetailScreen(
                                     ) {
                                         Text(
                                             text = if (interX != null) {
-                                                "x = ${ExpressionEngine.formatNumber(interX, 4)}"
+                                                "x = ${ExpressionEngine.formatValue(interX, numberFormatMode, decimals = 4, fixedDecimals = true, allowPi = true, angleMode = angleMode)}"
                                             } else {
                                                 "No crossing"
                                             },
@@ -683,20 +722,39 @@ fun InspectionDetailScreen(
                                         val rowColor = if (sample.isCenter) colorScheme.primary else colorScheme.onSurface
                                         val weight = if (sample.isCenter) FontWeight.SemiBold else FontWeight.Medium
                                         Text(
-                                            text = ExpressionEngine.formatNumber(sample.x, 3),
+                                            text = ExpressionEngine.formatValue(
+                                                value = sample.x,
+                                                formatMode = numberFormatMode,
+                                                decimals = 3,
+                                                fixedDecimals = true,
+                                                allowPi = true,
+                                                angleMode = angleMode,
+                                            ),
                                             style = MonoSmallStyle.copy(fontWeight = weight),
                                             color = rowColor,
                                             modifier = Modifier.weight(1f),
                                         )
                                         Text(
-                                            text = ExpressionEngine.formatNumber(sample.fx, 4),
+                                            text = ExpressionEngine.formatValue(
+                                                value = sample.fx,
+                                                formatMode = numberFormatMode,
+                                                decimals = 4,
+                                                fixedDecimals = true,
+                                            ),
                                             style = MonoSmallStyle.copy(fontWeight = weight),
                                             color = rowColor,
                                             modifier = Modifier.weight(1f),
                                         )
                                         if (secondaryCurve != null) {
                                             Text(
-                                                text = sample.gx?.let { ExpressionEngine.formatNumber(it, 4) } ?: "—",
+                                                text = sample.gx?.let {
+                                                    ExpressionEngine.formatValue(
+                                                        value = it,
+                                                        formatMode = numberFormatMode,
+                                                        decimals = 4,
+                                                        fixedDecimals = true,
+                                                    )
+                                                } ?: "—",
                                                 style = MonoSmallStyle.copy(fontWeight = weight),
                                                 color = rowColor,
                                                 modifier = Modifier.weight(1f),

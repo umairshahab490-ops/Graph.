@@ -54,8 +54,11 @@ import com.example.math.AngleMode
 import com.example.math.CompiledExpression
 import com.example.math.ExpressionEngine
 import com.example.math.GraphViewport
-import com.example.math.ParseResult
+import com.example.math.InequalityOp
+import com.example.math.NumberFormatMode
+import com.example.math.ParsedRelation
 import com.example.math.PlotCurve
+import com.example.math.RelationParseResult
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoSmallStyle
 import kotlin.math.abs
@@ -78,7 +81,7 @@ private fun computeNiceStep(span: Double, targetLines: Int = 6): Double {
     return nice * magnitude
 }
 
-private fun DrawScope.drawCurvePath(
+private fun DrawScope.drawYOfXPath(
     compiled: CompiledExpression,
     viewport: GraphViewport,
     angleMode: AngleMode,
@@ -100,7 +103,7 @@ private fun DrawScope.drawCurvePath(
     while (px <= w + sampleStepPx) {
         val clampedPx = px.coerceAtMost(w)
         val x = viewport.xMin + (clampedPx / w) * viewport.xSpan
-        val y = compiled.evaluate(x, angleMode, 0.0, paramA, paramB)
+        val y = compiled.evaluate(x, angleMode, 0.0, paramA, paramB, y = 0.0)
         if (y.isFinite()) {
             val py = ((viewport.yMax - y) / viewport.ySpan * h).toFloat()
             val jumpTooLarge = hasPrev && abs(py - prevPy) > h * 0.9f
@@ -128,6 +131,224 @@ private fun DrawScope.drawCurvePath(
     )
 }
 
+private fun DrawScope.drawXOfYPath(
+    compiled: CompiledExpression,
+    viewport: GraphViewport,
+    angleMode: AngleMode,
+    color: Color,
+    strokeWidthPx: Float,
+    sampleStepPx: Float = 2f,
+    paramA: Double = 1.0,
+    paramB: Double = 1.0,
+) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+
+    val path = Path()
+    var hasPrev = false
+    var prevPx = 0f
+
+    var py = 0f
+    while (py <= h + sampleStepPx) {
+        val clampedPy = py.coerceAtMost(h)
+        val y = viewport.yMax - (clampedPy / h) * viewport.ySpan
+        val x = compiled.evaluate(0.0, angleMode, 0.0, paramA, paramB, y = y)
+        if (x.isFinite()) {
+            val px = ((x - viewport.xMin) / viewport.xSpan * w).toFloat()
+            val jumpTooLarge = hasPrev && abs(px - prevPx) > w * 0.9f
+            if (!hasPrev || jumpTooLarge) {
+                path.moveTo(px.coerceIn(-w * 2f, w * 3f), clampedPy)
+            } else {
+                path.lineTo(px.coerceIn(-w * 2f, w * 3f), clampedPy)
+            }
+            prevPx = px
+            hasPrev = true
+        } else {
+            hasPrev = false
+        }
+        py += sampleStepPx
+    }
+
+    drawPath(
+        path = path,
+        color = color,
+        style = Stroke(
+            width = strokeWidthPx,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
+}
+
+private fun DrawScope.drawImplicitOrInequality(
+    diffExpr: CompiledExpression,
+    inequalityOp: InequalityOp?,
+    viewport: GraphViewport,
+    angleMode: AngleMode,
+    color: Color,
+    strokeWidthPx: Float,
+    paramA: Double,
+    paramB: Double,
+    cols: Int = 78,
+    rows: Int = 58,
+) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+
+    val cellW = w / cols
+    val cellH = h / rows
+    val values = Array(cols + 1) { DoubleArray(rows + 1) }
+
+    for (i in 0..cols) {
+        val x = viewport.xMin + (i.toDouble() / cols) * viewport.xSpan
+        for (j in 0..rows) {
+            val y = viewport.yMax - (j.toDouble() / rows) * viewport.ySpan
+            values[i][j] = diffExpr.evaluate(x, angleMode, 0.0, paramA, paramB, y = y)
+        }
+    }
+
+    if (inequalityOp != null) {
+        val fillColor = color.copy(alpha = 0.14f)
+        val cellSize = androidx.compose.ui.geometry.Size(cellW + 0.8f, cellH + 0.8f)
+        for (i in 0 until cols) {
+            for (j in 0 until rows) {
+                val center = values[i][j] + values[i + 1][j] + values[i][j + 1] + values[i + 1][j + 1]
+                if (!center.isFinite()) continue
+                val d = center * 0.25
+                val satisfied = when (inequalityOp) {
+                    InequalityOp.LT, InequalityOp.LE -> d <= 0.0
+                    InequalityOp.GT, InequalityOp.GE -> d >= 0.0
+                }
+                if (satisfied) {
+                    drawRect(
+                        color = fillColor,
+                        topLeft = Offset(i * cellW, j * cellH),
+                        size = cellSize,
+                    )
+                }
+            }
+        }
+    }
+
+    val contourPath = Path()
+    fun edgePoint(x0: Float, y0: Float, v0: Double, x1: Float, y1: Float, v1: Double): Offset {
+        val denom = v0 - v1
+        val t = if (abs(denom) < 1e-12) 0.5 else (v0 / denom).coerceIn(0.0, 1.0)
+        return Offset(
+            x = x0 + (x1 - x0) * t.toFloat(),
+            y = y0 + (y1 - y0) * t.toFloat(),
+        )
+    }
+
+    for (i in 0 until cols) {
+        val px0 = i * cellW
+        val px1 = (i + 1) * cellW
+        for (j in 0 until rows) {
+            val py0 = j * cellH
+            val py1 = (j + 1) * cellH
+            val v00 = values[i][j]
+            val v10 = values[i + 1][j]
+            val v11 = values[i + 1][j + 1]
+            val v01 = values[i][j + 1]
+            if (!v00.isFinite() || !v10.isFinite() || !v11.isFinite() || !v01.isFinite()) continue
+
+            val crossings = ArrayList<Offset>(4)
+            if ((v00 <= 0.0) != (v10 <= 0.0)) crossings.add(edgePoint(px0, py0, v00, px1, py0, v10))
+            if ((v10 <= 0.0) != (v11 <= 0.0)) crossings.add(edgePoint(px1, py0, v10, px1, py1, v11))
+            if ((v11 <= 0.0) != (v01 <= 0.0)) crossings.add(edgePoint(px1, py1, v11, px0, py1, v01))
+            if ((v01 <= 0.0) != (v00 <= 0.0)) crossings.add(edgePoint(px0, py1, v01, px0, py0, v00))
+
+            if (crossings.size >= 2) {
+                contourPath.moveTo(crossings[0].x, crossings[0].y)
+                contourPath.lineTo(crossings[1].x, crossings[1].y)
+                if (crossings.size == 4) {
+                    contourPath.moveTo(crossings[2].x, crossings[2].y)
+                    contourPath.lineTo(crossings[3].x, crossings[3].y)
+                }
+            }
+        }
+    }
+
+    val isStrict = inequalityOp == InequalityOp.LT || inequalityOp == InequalityOp.GT
+    drawPath(
+        path = contourPath,
+        color = color,
+        style = Stroke(
+            width = strokeWidthPx,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = if (isStrict) PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f) else null,
+        ),
+    )
+}
+
+private fun DrawScope.drawRelation(
+    relation: ParsedRelation,
+    viewport: GraphViewport,
+    angleMode: AngleMode,
+    color: Color,
+    strokeWidthPx: Float,
+    paramA: Double,
+    paramB: Double,
+    isMini: Boolean = false,
+) {
+    when (relation) {
+        is ParsedRelation.YOfX -> drawYOfXPath(
+            compiled = relation.expression,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+        )
+        is ParsedRelation.ZOfXY -> drawYOfXPath(
+            compiled = relation.expression,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+        )
+        is ParsedRelation.XOfY -> drawXOfYPath(
+            compiled = relation.expression,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+        )
+        is ParsedRelation.Implicit -> drawImplicitOrInequality(
+            diffExpr = relation.diffExpression,
+            inequalityOp = null,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+            cols = if (isMini) 42 else 78,
+            rows = if (isMini) 28 else 58,
+        )
+        is ParsedRelation.Inequality -> drawImplicitOrInequality(
+            diffExpr = relation.diffExpression,
+            inequalityOp = relation.op,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+            cols = if (isMini) 42 else 78,
+            rows = if (isMini) 28 else 58,
+        )
+    }
+}
+
 @Composable
 fun MiniGraphPreview(
     curves: List<Pair<String, Int>>,
@@ -141,9 +362,9 @@ fun MiniGraphPreview(
     val extras = GraphLabThemeExtras.colors
     val compiledCurves = remember(curves) {
         curves.mapNotNull { (expr, colorIdx) ->
-            when (val res = ExpressionEngine.parse(expr)) {
-                is ParseResult.Success -> res.expression to colorIdx
-                is ParseResult.Error -> null
+            when (val res = ExpressionEngine.parseRelation(expr)) {
+                is RelationParseResult.Success -> res.relation to colorIdx
+                is RelationParseResult.Error -> null
             }
         }
     }
@@ -177,9 +398,9 @@ fun MiniGraphPreview(
 
         // Smooth plotted curves
         val pxStroke = strokeWidth.toPx()
-        compiledCurves.forEach { (compiled, colorIdx) ->
+        compiledCurves.forEach { (relation, colorIdx) ->
             val curveColor = extras.plotPalette[colorIdx.mod(extras.plotPalette.size)]
-            drawCurvePath(compiled, viewport, angleMode, curveColor, pxStroke, sampleStepPx = 2f, paramA = paramA, paramB = paramB)
+            drawRelation(relation, viewport, angleMode, curveColor, pxStroke, paramA = paramA, paramB = paramB, isMini = true)
         }
     }
 }
@@ -201,16 +422,17 @@ fun InteractiveGraphCanvas(
     modifier: Modifier = Modifier,
     paramA: Double = 1.0,
     paramB: Double = 1.0,
+    numberFormatMode: NumberFormatMode = NumberFormatMode.DEC,
     onOpenInspection: (() -> Unit)? = null,
     onClearTrace: (() -> Unit)? = null,
 ) {
     val extras = GraphLabThemeExtras.colors
     val colorScheme = MaterialTheme.colorScheme
 
-    val compiledMap = remember(curves) {
+    val relationMap = remember(curves) {
         curves.associate { curve ->
-            val result = ExpressionEngine.parse(curve.expression)
-            curve.id to (result as? ParseResult.Success)?.expression
+            val result = ExpressionEngine.parseRelation(curve.expression)
+            curve.id to (result as? RelationParseResult.Success)?.relation
         }
     }
 
@@ -225,12 +447,17 @@ fun InteractiveGraphCanvas(
     }
 
     val selectedCurve = curves.firstOrNull { it.id == selectedCurveId } ?: curves.firstOrNull()
-    val selectedCompiled = selectedCurve?.let { compiledMap[it.id] }
-    val traceY = remember(selectedCompiled, traceX, angleMode, paramA, paramB) {
-        selectedCompiled?.evaluate(traceX, angleMode, 0.0, paramA, paramB) ?: Double.NaN
+    val selectedRelation = selectedCurve?.let { relationMap[it.id] }
+    val selectedYOfX = when (selectedRelation) {
+        is ParsedRelation.YOfX -> selectedRelation.expression
+        is ParsedRelation.ZOfXY -> selectedRelation.expression
+        else -> null
     }
-    val traceSlope = remember(selectedCompiled, traceX, angleMode, paramA, paramB) {
-        selectedCompiled?.derivativeAt(traceX, angleMode, paramA, paramB) ?: Double.NaN
+    val traceY = remember(selectedYOfX, traceX, angleMode, paramA, paramB) {
+        selectedYOfX?.evaluate(traceX, angleMode, 0.0, paramA, paramB, y = 0.0) ?: Double.NaN
+    }
+    val traceSlope = remember(selectedYOfX, traceX, angleMode, paramA, paramB) {
+        selectedYOfX?.derivativeAt(traceX, angleMode, paramA, paramB, y = 0.0) ?: Double.NaN
     }
 
     Box(
@@ -352,11 +579,11 @@ fun InteractiveGraphCanvas(
             // Curves
             curves.forEach { curve ->
                 if (!curve.isVisible) return@forEach
-                val compiled = compiledMap[curve.id] ?: return@forEach
+                val relation = relationMap[curve.id] ?: return@forEach
                 val isSelected = curve.id == selectedCurve?.id
                 val color = extras.plotPalette[curve.colorIndex.mod(extras.plotPalette.size)]
                 val strokePx = if (isSelected) 3.dp.toPx() else 2.2.dp.toPx()
-                drawCurvePath(compiled, viewport, angleMode, color, strokePx, sampleStepPx = 2f, paramA = paramA, paramB = paramB)
+                drawRelation(relation, viewport, angleMode, color, strokePx, paramA = paramA, paramB = paramB, isMini = false)
             }
 
             // Live trace crosshair
@@ -371,8 +598,13 @@ fun InteractiveGraphCanvas(
                 )
                 curves.forEach { curve ->
                     if (!curve.isVisible) return@forEach
-                    val compiled = compiledMap[curve.id] ?: return@forEach
-                    val yVal = compiled.evaluate(traceX, angleMode, 0.0, paramA, paramB)
+                    val rel = relationMap[curve.id] ?: return@forEach
+                    val evalExpr = when (rel) {
+                        is ParsedRelation.YOfX -> rel.expression
+                        is ParsedRelation.ZOfXY -> rel.expression
+                        else -> null
+                    } ?: return@forEach
+                    val yVal = evalExpr.evaluate(traceX, angleMode, 0.0, paramA, paramB, y = 0.0)
                     if (yVal.isFinite()) {
                         val py = ((viewport.yMax - yVal) / viewport.ySpan * h).toFloat()
                         if (py in -12f..(h + 12f)) {
@@ -388,6 +620,23 @@ fun InteractiveGraphCanvas(
         // Top floating coordinate trace pill (tappable to open Inspection Detail, with Clear button)
         if (traceEnabled && selectedCurve != null) {
             val dotColor = extras.plotPalette[selectedCurve.colorIndex.mod(extras.plotPalette.size)]
+            val traceXStr = ExpressionEngine.formatValue(
+                value = traceX,
+                formatMode = numberFormatMode,
+                decimals = 4,
+                allowPi = true,
+                angleMode = angleMode,
+            )
+            val traceYStr = ExpressionEngine.formatValue(
+                value = traceY,
+                formatMode = numberFormatMode,
+                decimals = 4,
+            )
+            val slopeStr = ExpressionEngine.formatValue(
+                value = traceSlope,
+                formatMode = numberFormatMode,
+                decimals = 2,
+            )
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = extras.surfaceContainerLowest.copy(alpha = 0.95f),
@@ -425,13 +674,13 @@ fun InteractiveGraphCanvas(
                                 .background(dotColor),
                         )
                         Text(
-                            text = "x = ${ExpressionEngine.formatNumber(traceX, 4)} · y = ${ExpressionEngine.formatNumber(traceY, 4)}",
+                            text = if (selectedYOfX != null) "x = $traceXStr · y = $traceYStr" else selectedCurve.expression,
                             style = MonoSmallStyle,
                             color = colorScheme.onSurface,
                         )
-                        if (traceSlope.isFinite()) {
+                        if (selectedYOfX != null && traceSlope.isFinite()) {
                             Text(
-                                text = "m=${ExpressionEngine.formatNumber(traceSlope, 2)}",
+                                text = "m=$slopeStr",
                                 style = MonoSmallStyle,
                                 color = colorScheme.primary,
                             )

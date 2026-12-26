@@ -43,6 +43,7 @@ data class LessonItem(
     val curves: List<Pair<String, Int>>, // expression to colorIndex
     val xSpan: Double = 12.0,
     val ySpan: Double = 8.0,
+    val openPhysicsLab: Boolean = false,
 )
 
 enum class AppTab(val label: String) {
@@ -56,6 +57,8 @@ enum class SubRoute {
     PHYSICS_LAB,
     CALCULATOR,
     LEARN,
+    INSPECTION_DETAIL,
+    GRAPH_EDITOR_KEYPAD,
 }
 
 enum class PhysicsMode(val label: String) {
@@ -72,6 +75,12 @@ enum class ThemeMode(val label: String) {
     SYSTEM("Auto"),
     LIGHT("Light"),
     DARK("Dark"),
+}
+
+enum class ProjectCategory(val label: String) {
+    ALL("All"),
+    CALCULUS("Calculus"),
+    PHYSICS("Physics"),
 }
 
 @Immutable
@@ -100,6 +109,32 @@ data class CurveAnalysisResult(
     val minY: Double,
     val maxY: Double,
     val tableRows: List<FunctionTableRow>,
+)
+
+@Immutable
+data class InspectionSampleRow(
+    val x: Double,
+    val fx: Double,
+    val gx: Double?,
+    val isCenter: Boolean,
+)
+
+@Immutable
+data class PointInspectionResult(
+    val curveLabel: String,
+    val expression: String,
+    val x: Double,
+    val fx: Double,
+    val derivative: Double,
+    val secondDerivative: Double,
+    val nearestRoot: Double?,
+    val intersectionX: Double?,
+    val secondCurveLabel: String?,
+    val secondCurveExpression: String?,
+    val samples: List<InspectionSampleRow>,
+    val branchCount: Int,
+    val sampleCount: Int,
+    val computeTimeMs: Double,
 )
 
 enum class ExportFormat(val extension: String, val mimeType: String) {

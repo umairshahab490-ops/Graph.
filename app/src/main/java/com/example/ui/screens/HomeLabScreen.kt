@@ -359,7 +359,7 @@ fun HomeLabScreen(
                             icon = Icons.Outlined.MenuBook,
                             title = stringResource(R.string.module_learn_title),
                             subtitle = stringResource(R.string.module_learn_subtitle),
-                            badge = "5 Guides",
+                            badge = "4 Modules",
                             onClick = onOpenLearn,
                             testTag = "module_row_learn",
                         )

@@ -62,6 +62,8 @@ class GraphExportWorker(
             }
             val isDark = inputData.getBoolean(KEY_IS_DARK, false)
             val title = inputData.getString(KEY_TITLE)?.takeIf { it.isNotBlank() } ?: "Graph Lab Plot"
+            val paramA = inputData.getDouble(KEY_PARAM_A, 1.0)
+            val paramB = inputData.getDouble(KEY_PARAM_B, 1.0)
 
             val exportsDir = File(applicationContext.filesDir, "exports").apply { mkdirs() }
             val timestamp = System.currentTimeMillis()
@@ -69,8 +71,8 @@ class GraphExportWorker(
             val outFile = File(exportsDir, fileName)
 
             when (format) {
-                ExportFormat.PNG -> renderPngToFile(outFile, title, curves, viewport, angleMode, isDark)
-                ExportFormat.CSV -> writeCsvToFile(outFile, curves, viewport, angleMode)
+                ExportFormat.PNG -> renderPngToFile(outFile, title, curves, viewport, angleMode, isDark, paramA, paramB)
+                ExportFormat.CSV -> writeCsvToFile(outFile, curves, viewport, angleMode, paramA, paramB)
             }
 
             Result.success(
@@ -93,6 +95,8 @@ class GraphExportWorker(
         viewport: GraphViewport,
         angleMode: AngleMode,
         isDark: Boolean,
+        paramA: Double,
+        paramB: Double,
     ) {
         val width = 1600
         val height = 1000
@@ -214,7 +218,7 @@ class GraphExportWorker(
             var px = 0f
             while (px <= plotW) {
                 val x = viewport.xMin + (px / plotW) * viewport.xSpan
-                val y = parsed.expression.evaluate(x, angleMode)
+                val y = parsed.expression.evaluate(x, angleMode, 0.0, paramA, paramB)
                 if (y.isFinite()) {
                     val py = plotTop + ((viewport.yMax - y) / viewport.ySpan * plotH).toFloat()
                     val jumpTooLarge = hasPrev && abs(py - prevPy) > plotH * 0.9f
@@ -265,6 +269,8 @@ class GraphExportWorker(
         curves: List<PlotCurve>,
         viewport: GraphViewport,
         angleMode: AngleMode,
+        paramA: Double,
+        paramB: Double,
     ) {
         val compiled = curves.mapNotNull { curve ->
             val parsed = ExpressionEngine.parse(curve.expression)
@@ -283,8 +289,8 @@ class GraphExportWorker(
             val x = viewport.xMin + (i.toDouble() / rows) * viewport.xSpan
             sb.append(ExpressionEngine.formatNumber(x, 6))
             compiled.forEach { (_, expr) ->
-                val y = expr.evaluate(x, angleMode)
-                val m = expr.derivativeAt(x, angleMode)
+                val y = expr.evaluate(x, angleMode, 0.0, paramA, paramB)
+                val m = expr.derivativeAt(x, angleMode, paramA, paramB)
                 sb.append(',')
                 sb.append(if (y.isFinite()) ExpressionEngine.formatNumber(y, 6) else "")
                 sb.append(',')
@@ -326,6 +332,8 @@ class GraphExportWorker(
         const val KEY_FILE_NAME = "file_name"
         const val KEY_MIME_TYPE = "mime_type"
         const val KEY_ERROR = "error"
+        const val KEY_PARAM_A = "param_a"
+        const val KEY_PARAM_B = "param_b"
 
         fun enqueueExport(
             context: Context,
@@ -335,6 +343,8 @@ class GraphExportWorker(
             format: ExportFormat,
             isDark: Boolean,
             title: String,
+            paramA: Double = 1.0,
+            paramB: Double = 1.0,
         ): OneTimeWorkRequest {
             val data = Data.Builder()
                 .putString(KEY_CURVES_JSON, curvesJson)
@@ -346,6 +356,8 @@ class GraphExportWorker(
                 .putString(KEY_FORMAT, format.name)
                 .putBoolean(KEY_IS_DARK, isDark)
                 .putString(KEY_TITLE, title)
+                .putDouble(KEY_PARAM_A, paramA)
+                .putDouble(KEY_PARAM_B, paramB)
                 .build()
 
             val request = OneTimeWorkRequestBuilder<GraphExportWorker>()

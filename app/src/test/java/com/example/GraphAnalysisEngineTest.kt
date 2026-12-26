@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
 
 class GraphAnalysisEngineTest {
 
@@ -42,5 +43,36 @@ class GraphAnalysisEngineTest {
         val result = GraphAnalysisEngine.analyzeCurve(curve, viewport, AngleMode.RAD)
         assertNotNull(result)
         assertTrue(result!!.roots.isEmpty())
+    }
+
+    @Test
+    fun inspectsPointCurvatureRootAndCurveIntersection() {
+        val primary = PlotCurve("f", "f(x)", "a*sin(b*x)", 0, true)
+        val secondary = PlotCurve("g", "g(x)", "0.35*x", 1, true)
+        val viewport = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 16.0, ySpan = 9.0)
+
+        val inspection = GraphAnalysisEngine.inspectPoint(
+            primaryCurve = primary,
+            secondaryCurve = secondary,
+            x = PI / 2.0,
+            viewport = viewport,
+            angleMode = AngleMode.RAD,
+            paramA = 1.0,
+            paramB = 1.0,
+        )
+        assertNotNull(inspection)
+        inspection!!
+
+        assertEquals(1.0, inspection.fx, 1e-5)
+        assertEquals(0.0, inspection.derivative, 1e-4)
+        assertEquals(-1.0, inspection.secondDerivative, 1e-2)
+        assertNotNull(inspection.nearestRoot)
+        // Nearest root of sin(x) to pi/2 ≈ 1.5708 is pi ≈ 3.14159 (or 0.0, equidistant; either is 1.5708 away)
+        assertTrue(kotlin.math.abs(inspection.nearestRoot!! - PI) < 1e-3 || kotlin.math.abs(inspection.nearestRoot!!) < 1e-3)
+        // Intersection of sin(x) = 0.35*x nearest pi/2 is ≈ 2.2389
+        assertNotNull(inspection.intersectionX)
+        assertEquals(2.2389, inspection.intersectionX!!, 1e-2)
+        assertEquals(3, inspection.samples.size)
+        assertTrue(inspection.samples[1].isCenter)
     }
 }

@@ -61,4 +61,7 @@
     <string name="export_png_subtitle">1600×1000 crisp vector render with grid &amp; legend</string>
     <string name="export_csv_title">Numerical Data Table (CSV)</string>
     <string name="export_csv_subtitle">201 sampled (x, f(x), f′(x)) points across viewport</string>
+    <string name="inspection_title">Inspection Detail</string>
+    <string name="action_keypad">Keypad</string>
 </resources>
+

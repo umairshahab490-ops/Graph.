@@ -70,3 +70,22 @@ fun SavedProjectEntity.toViewport(): GraphViewport = GraphViewport(
 
 fun SavedProjectEntity.toAngleMode(): AngleMode =
     if (angleMode == AngleMode.DEG.name) AngleMode.DEG else AngleMode.RAD
+
+fun SavedProjectEntity.inferCategory(): com.example.math.ProjectCategory {
+    val text = "$title $note $curvesJson".lowercase()
+    return if (
+        text.contains("projectile") ||
+        text.contains("gravity") ||
+        text.contains("mars") ||
+        text.contains("oscillator") ||
+        text.contains("harmonic") ||
+        text.contains("damped") ||
+        text.contains("pendulum") ||
+        text.contains("velocity")
+    ) {
+        com.example.math.ProjectCategory.PHYSICS
+    } else {
+        com.example.math.ProjectCategory.CALCULUS
+    }
+}
+

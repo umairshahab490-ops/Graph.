@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -70,21 +69,10 @@ fun CalculatorScreen(
     val extras = GraphLabThemeExtras.colors
 
     val livePreview = remember(expression, angleMode, lastAnswer) {
-        if (expression.isBlank()) ""
+        if (expression.isBlank()) "0"
         else ExpressionEngine.evaluateScalar(expression, angleMode, lastAnswer)
             .map { ExpressionEngine.formatNumber(it, 8) }
-            .getOrDefault("—")
-    }
-
-    val keypadRows = remember {
-        listOf(
-            listOf("sin(", "cos(", "tan(", "ln(", "sqrt("),
-            listOf("(", ")", "^", "pi", "e"),
-            listOf("7", "8", "9", "/", "AC"),
-            listOf("4", "5", "6", "*", "x"),
-            listOf("1", "2", "3", "-", "abs("),
-            listOf("0", ".", "ans", "+", "="),
-        )
+            .getOrDefault("…")
     }
 
     Box(
@@ -96,249 +84,519 @@ fun CalculatorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .widthIn(max = 560.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("calculator_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back),
-                            tint = colorScheme.onSurface,
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.module_calculator_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "Safe recursive-descent engine",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = extras.surfaceContainer,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onToggleAngleMode)
-                        .testTag("calculator_angle_toggle"),
-                ) {
-                    Text(
-                        text = angleMode.label,
-                        style = MonoSmallStyle,
-                        color = colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
-            // Display Card
+            // Compact Navigation Header with RAD | DEG segmented pill
             Surface(
-                shape = RoundedCornerShape(16.dp),
                 color = extras.surfaceContainerLowest,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Column {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = if (expression.isEmpty()) "0" else expression,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("calculator_display_expression"),
-                        )
-                        IconButton(
-                            onClick = onBackspace,
-                            modifier = Modifier.testTag("calculator_backspace_button"),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                                contentDescription = "Backspace",
-                                tint = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (livePreview.isEmpty()) "ans = ${ExpressionEngine.formatNumber(lastAnswer, 6)}" else "= $livePreview",
-                            style = MonoMediumStyle,
-                            color = colorScheme.primary,
-                            modifier = Modifier.testTag("calculator_preview_result"),
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = colorScheme.primaryContainer.copy(alpha = 0.12f),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onPlotExpression)
-                                .testTag("calculator_plot_button"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("calculator_back_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.ShowChart,
-                                    contentDescription = null,
-                                    tint = colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "Plot",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colorScheme.primary,
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back),
+                                    tint = colorScheme.onSurface,
                                 )
                             }
+                            Text(
+                                text = stringResource(R.string.module_calculator_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colorScheme.onSurface,
+                            )
                         }
-                    }
-                }
-            }
 
-            // Calculation History
-            if (history.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = extras.surfaceContainerLowest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .heightIn(min = 72.dp)
-                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        history.forEachIndexed { idx, entry ->
-                            if (idx > 0) {
-                                HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectHistoryExpression(entry.expression) }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = entry.expression,
-                                    style = MonoSmallStyle,
-                                    color = colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = "= ${entry.resultText}",
-                                    style = MonoMediumStyle,
-                                    color = if (entry.isError) colorScheme.error else colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-
-            // Scientific Keypad
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                keypadRows.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        row.forEach { key ->
-                            val isPrimary = key == "="
-                            val isDanger = key == "AC"
-                            val isFunction = key.length > 1 && key != "AC" && key != "ans"
-                            val bg = when {
-                                isPrimary -> colorScheme.primary
-                                isDanger -> colorScheme.errorContainer
-                                isFunction -> extras.surfaceContainer
-                                key in listOf("+", "-", "*", "/", "^") -> colorScheme.secondaryContainer.copy(alpha = 0.45f)
-                                else -> extras.surfaceContainerLowest
-                            }
-                            val fg = when {
-                                isPrimary -> colorScheme.onPrimary
-                                isDanger -> colorScheme.onErrorContainer
-                                else -> colorScheme.onSurface
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = bg,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp)
-                                    .border(
-                                        1.dp,
-                                        if (isPrimary) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.8f),
-                                        RoundedCornerShape(12.dp),
-                                    )
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        when (key) {
-                                            "AC" -> onClear()
-                                            "=" -> onEvaluate()
-                                            else -> onAppendToken(key)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(extras.surfaceContainer)
+                                .padding(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AngleMode.entries.forEach { mode ->
+                                val selected = angleMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (selected) extras.surfaceContainerLowest
+                                            else colorScheme.surface.copy(alpha = 0f),
+                                        )
+                                        .clickable {
+                                            if (!selected) onToggleAngleMode()
                                         }
-                                    }
-                                    .testTag("calc_key_${key.replace("(", "").replace("/", "div")}"),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                        .testTag("calculator_angle_${mode.name.lowercase()}")
+                                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Text(
-                                        text = key.removeSuffix("("),
-                                        style = if (isFunction) MonoSmallStyle else MonoMediumStyle,
-                                        color = fg,
-                                        textAlign = TextAlign.Center,
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
                     }
+                    HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
                 }
             }
+
+            // Display & Recent Tape Section
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                // Recent History Tape (right-aligned clickable bubbles)
+                if (history.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        history.reversed().forEach { entry ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = extras.surfaceContainerLowest,
+                                modifier = Modifier
+                                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSelectHistoryExpression(entry.expression) },
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.End,
+                                ) {
+                                    Text(
+                                        text = entry.expression,
+                                        style = MonoSmallStyle,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "= ${entry.resultText}",
+                                        style = MonoSmallStyle,
+                                        color = if (entry.isError) colorScheme.error else colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                // Active Expression & Live Preview Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = extras.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Safe AST Engine",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "ANS = ${ExpressionEngine.formatNumber(lastAnswer, 4)}",
+                                    style = MonoSmallStyle,
+                                    color = colorScheme.primary,
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = extras.surfaceContainer,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { onAppendToken("x") }
+                                        .testTag("calc_key_x"),
+                                ) {
+                                    Text(
+                                        text = "x",
+                                        style = MonoSmallStyle,
+                                        color = colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = colorScheme.primaryContainer.copy(alpha = 0.14f),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(onClick = onPlotExpression)
+                                        .testTag("calculator_plot_button"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ShowChart,
+                                            contentDescription = null,
+                                            tint = colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = "Plot",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = if (expression.isEmpty()) "0" else expression,
+                            style = MonoMediumStyle.copy(fontSize = MaterialTheme.typography.headlineMedium.fontSize),
+                            color = colorScheme.onSurface,
+                            textAlign = TextAlign.End,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("calculator_display_expression"),
+                        )
+
+                        Text(
+                            text = "= $livePreview",
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontFamily = MonoMediumStyle.fontFamily,
+                            ),
+                            color = colorScheme.primary,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("calculator_preview_result"),
+                        )
+                    }
+                }
+            }
+
+            // Tactile Scientific Keypad Sheet
+            Surface(
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                color = extras.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        width = 1.dp,
+                        color = colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Row 1: 5-column trig & log functions
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf("sin" to "sin(", "cos" to "cos(", "tan" to "tan(", "ln" to "ln(", "log" to "log(").forEach { (label, tok) ->
+                            CalcSmallKey(
+                                label = label,
+                                modifier = Modifier.weight(1f),
+                                testTag = "calc_key_$label",
+                                onClick = { onAppendToken(tok) },
+                            )
+                        }
+                    }
+
+                    // Row 2: 6-column grouping, power, root & constants
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(
+                            "(" to "(",
+                            ")" to ")",
+                            "xʸ" to "^",
+                            "√" to "sqrt(",
+                            "π" to "pi",
+                            "e" to "e",
+                        ).forEach { (label, tok) ->
+                            CalcSmallKey(
+                                label = label,
+                                modifier = Modifier.weight(1f),
+                                testTag = "calc_key_${label.lowercase()}",
+                                onClick = { onAppendToken(tok) },
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    // Main 4-Column Numeric & Operator Pad
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CalcPadKey(
+                            label = "AC",
+                            bg = extras.surfaceContainerHigh,
+                            fg = colorScheme.tertiary,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calc_key_AC",
+                            onClick = onClear,
+                        )
+                        CalcIconPadKey(
+                            bg = extras.surfaceContainerHigh,
+                            fg = colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calculator_backspace_button",
+                            onClick = onBackspace,
+                        )
+                        CalcPadKey(
+                            label = "ANS",
+                            bg = extras.surfaceContainerHigh,
+                            fg = colorScheme.primary,
+                            isMonoSmall = true,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calc_key_ans",
+                            onClick = { onAppendToken("ans") },
+                        )
+                        CalcPadKey(
+                            label = "÷",
+                            bg = colorScheme.secondaryContainer,
+                            fg = colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calc_key_div",
+                            onClick = { onAppendToken("/") },
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("7", "8", "9").forEach { d ->
+                            CalcPadKey(
+                                label = d,
+                                bg = extras.surfaceContainerLowest,
+                                fg = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                testTag = "calc_key_$d",
+                                onClick = { onAppendToken(d) },
+                            )
+                        }
+                        CalcPadKey(
+                            label = "×",
+                            bg = colorScheme.secondaryContainer,
+                            fg = colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calc_key_*",
+                            onClick = { onAppendToken("*") },
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("4", "5", "6").forEach { d ->
+                            CalcPadKey(
+                                label = d,
+                                bg = extras.surfaceContainerLowest,
+                                fg = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                testTag = "calc_key_$d",
+                                onClick = { onAppendToken(d) },
+                            )
+                        }
+                        CalcPadKey(
+                            label = "−",
+                            bg = colorScheme.secondaryContainer,
+                            fg = colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calc_key_-",
+                            onClick = { onAppendToken("-") },
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("1", "2", "3").forEach { d ->
+                            CalcPadKey(
+                                label = d,
+                                bg = extras.surfaceContainerLowest,
+                                fg = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                testTag = "calc_key_$d",
+                                onClick = { onAppendToken(d) },
+                            )
+                        }
+                        CalcPadKey(
+                            label = "+",
+                            bg = colorScheme.secondaryContainer,
+                            fg = colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calc_key_+",
+                            onClick = { onAppendToken("+") },
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CalcPadKey(
+                            label = "0",
+                            bg = extras.surfaceContainerLowest,
+                            fg = colorScheme.onSurface,
+                            modifier = Modifier.weight(2f),
+                            testTag = "calc_key_0",
+                            onClick = { onAppendToken("0") },
+                        )
+                        CalcPadKey(
+                            label = ".",
+                            bg = extras.surfaceContainerLowest,
+                            fg = colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calc_key_.",
+                            onClick = { onAppendToken(".") },
+                        )
+                        CalcPadKey(
+                            label = "=",
+                            bg = colorScheme.primary,
+                            fg = colorScheme.onPrimary,
+                            hasBorder = false,
+                            modifier = Modifier.weight(1f),
+                            testTag = "calc_key_=",
+                            onClick = onEvaluate,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalcSmallKey(
+    label: String,
+    modifier: Modifier = Modifier,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extras = GraphLabThemeExtras.colors
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = extras.surfaceContainer,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(48.dp)
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MonoSmallStyle,
+                color = colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalcPadKey(
+    label: String,
+    bg: androidx.compose.ui.graphics.Color,
+    fg: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    isMonoSmall: Boolean = false,
+    hasBorder: Boolean = true,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
+        modifier = modifier
+            .height(48.dp)
+            .then(
+                if (hasBorder) Modifier.border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                else Modifier,
+            )
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = if (isMonoSmall) MonoSmallStyle else MaterialTheme.typography.headlineMedium,
+                color = fg,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalcIconPadKey(
+    bg: androidx.compose.ui.graphics.Color,
+    fg: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
+        modifier = modifier
+            .height(48.dp)
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                contentDescription = "Backspace",
+                tint = fg,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

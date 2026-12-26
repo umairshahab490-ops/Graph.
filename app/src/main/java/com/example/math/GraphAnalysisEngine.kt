@@ -10,6 +10,8 @@ object GraphAnalysisEngine {
         curve: PlotCurve,
         viewport: GraphViewport,
         angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
     ): CurveAnalysisResult? = withContext(Dispatchers.Default) {
         val parsed = ExpressionEngine.parse(curve.expression)
         if (parsed !is ParseResult.Success) return@withContext null
@@ -20,6 +22,8 @@ object GraphAnalysisEngine {
             compiled = parsed.expression,
             viewport = viewport,
             angleMode = angleMode,
+            paramA = paramA,
+            paramB = paramB,
         )
     }
 
@@ -30,6 +34,8 @@ object GraphAnalysisEngine {
         compiled: CompiledExpression,
         viewport: GraphViewport,
         angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
     ): CurveAnalysisResult {
         val xMin = viewport.xMin
         val xMax = viewport.xMax
@@ -44,8 +50,8 @@ object GraphAnalysisEngine {
         var maxY = Double.NEGATIVE_INFINITY
 
         var prevX = xMin
-        var prevY = compiled.evaluate(prevX, angleMode)
-        var prevSlope = compiled.derivativeAt(prevX, angleMode)
+        var prevY = compiled.evaluate(prevX, angleMode, 0.0, paramA, paramB)
+        var prevSlope = compiled.derivativeAt(prevX, angleMode, paramA, paramB)
 
         if (prevY.isFinite()) {
             minY = minOf(minY, prevY)
@@ -57,21 +63,20 @@ object GraphAnalysisEngine {
 
         for (i in 1..scanSteps) {
             val currX = xMin + i * dx
-            val currY = compiled.evaluate(currX, angleMode)
-            val currSlope = compiled.derivativeAt(currX, angleMode)
+            val currY = compiled.evaluate(currX, angleMode, 0.0, paramA, paramB)
+            val currSlope = compiled.derivativeAt(currX, angleMode, paramA, paramB)
 
             if (currY.isFinite()) {
                 minY = minOf(minY, currY)
                 maxY = maxOf(maxY, currY)
             }
 
-            // Root detection via sign change + bisection (guard against asymptote jumps)
             if (prevY.isFinite() && currY.isFinite()) {
                 val jump = abs(currY - prevY)
                 val looksContinuous = jump < maxOf(25.0, viewport.ySpan * 3.0)
                 if (looksContinuous) {
                     if (prevY * currY < 0.0) {
-                        val root = bisectRoot(compiled, angleMode, prevX, currX)
+                        val root = bisectRoot(compiled, angleMode, prevX, currX, paramA, paramB)
                         if (root != null) addUniqueRoot(roots, root)
                     } else if (abs(currY) < 1e-6) {
                         addUniqueRoot(roots, currX)
@@ -79,14 +84,13 @@ object GraphAnalysisEngine {
                 }
             }
 
-            // Extremum detection via derivative sign change or exact critical-point hit
             if (prevSlope.isFinite() && currSlope.isFinite() && prevY.isFinite() && currY.isFinite()) {
                 val looksContinuous = abs(currY - prevY) < maxOf(25.0, viewport.ySpan * 3.0)
                 if (looksContinuous) {
                     if (prevSlope * currSlope < 0.0) {
-                        val extX = bisectDerivativeRoot(compiled, angleMode, prevX, currX)
+                        val extX = bisectDerivativeRoot(compiled, angleMode, prevX, currX, paramA, paramB)
                         if (extX != null) {
-                            val extY = compiled.evaluate(extX, angleMode)
+                            val extY = compiled.evaluate(extX, angleMode, 0.0, paramA, paramB)
                             if (extY.isFinite()) {
                                 val isMax = prevSlope > 0.0 && currSlope < 0.0
                                 if (extrema.none { abs(it.x - extX) < 1e-3 }) {
@@ -96,8 +100,8 @@ object GraphAnalysisEngine {
                         }
                     } else if (abs(currSlope) < 1e-6 && i < scanSteps) {
                         val eps = dx * 0.25
-                        val leftS = compiled.derivativeAt(currX - eps, angleMode)
-                        val rightS = compiled.derivativeAt(currX + eps, angleMode)
+                        val leftS = compiled.derivativeAt(currX - eps, angleMode, paramA, paramB)
+                        val rightS = compiled.derivativeAt(currX + eps, angleMode, paramA, paramB)
                         if (leftS.isFinite() && rightS.isFinite() && leftS * rightS < 0.0) {
                             val isMax = leftS > 0.0 && rightS < 0.0
                             val cleanX = if (abs(currX) < 1e-8) 0.0 else currX
@@ -114,14 +118,14 @@ object GraphAnalysisEngine {
             prevSlope = currSlope
         }
 
-        val integral = computeSimpsonIntegral(compiled, angleMode, xMin, xMax, subIntervals = 200)
-        val yIntercept = compiled.evaluate(0.0, angleMode)
+        val integral = computeSimpsonIntegral(compiled, angleMode, xMin, xMax, subIntervals = 200, paramA, paramB)
+        val yIntercept = compiled.evaluate(0.0, angleMode, 0.0, paramA, paramB)
 
         val tableSteps = 20
         val tableRows = (0..tableSteps).map { i ->
             val x = xMin + (i.toDouble() / tableSteps) * span
-            val y = compiled.evaluate(x, angleMode)
-            val m = compiled.derivativeAt(x, angleMode)
+            val y = compiled.evaluate(x, angleMode, 0.0, paramA, paramB)
+            val m = compiled.derivativeAt(x, angleMode, paramA, paramB)
             FunctionTableRow(x = x, y = y, slope = m)
         }
 
@@ -136,6 +140,118 @@ object GraphAnalysisEngine {
             minY = if (minY.isFinite()) minY else Double.NaN,
             maxY = if (maxY.isFinite()) maxY else Double.NaN,
             tableRows = tableRows,
+        )
+    }
+
+    fun inspectPoint(
+        primaryCurve: PlotCurve,
+        secondaryCurve: PlotCurve?,
+        x: Double,
+        viewport: GraphViewport,
+        angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
+    ): PointInspectionResult? {
+        val parsedPrimary = (ExpressionEngine.parse(primaryCurve.expression) as? ParseResult.Success)?.expression
+            ?: return null
+        val parsedSecondary = secondaryCurve
+            ?.takeIf { it.isVisible && it.expression.isNotBlank() && it.id != primaryCurve.id }
+            ?.let { (ExpressionEngine.parse(it.expression) as? ParseResult.Success)?.expression }
+
+        val tStart = System.nanoTime()
+
+        val fx = parsedPrimary.evaluate(x, angleMode, 0.0, paramA, paramB)
+        val dy = parsedPrimary.derivativeAt(x, angleMode, paramA, paramB)
+        val d2y = parsedPrimary.secondDerivativeAt(x, angleMode, paramA, paramB)
+
+        val scanSteps = 240
+        val xMin = viewport.xMin
+        val xMax = viewport.xMax
+        val span = (xMax - xMin).coerceAtLeast(1e-6)
+        val dx = span / scanSteps
+
+        val roots = mutableListOf<Double>()
+        val intersections = mutableListOf<Double>()
+        var branchCount = 0
+        var inBranch = false
+
+        var prevX = xMin
+        var prevY = parsedPrimary.evaluate(prevX, angleMode, 0.0, paramA, paramB)
+        var prevDiff = parsedSecondary?.let { prevY - it.evaluate(prevX, angleMode, 0.0, paramA, paramB) } ?: Double.NaN
+        if (prevY.isFinite()) {
+            inBranch = true
+            branchCount = 1
+            if (abs(prevY) < 1e-7) addUniqueRoot(roots, prevX)
+        }
+
+        for (i in 1..scanSteps) {
+            val currX = xMin + i * dx
+            val currY = parsedPrimary.evaluate(currX, angleMode, 0.0, paramA, paramB)
+            val currDiff = parsedSecondary?.let { currY - it.evaluate(currX, angleMode, 0.0, paramA, paramB) } ?: Double.NaN
+
+            val jumpTooLarge = prevY.isFinite() && currY.isFinite() && abs(currY - prevY) > maxOf(25.0, viewport.ySpan * 3.0)
+            if (currY.isFinite()) {
+                if (!inBranch || jumpTooLarge) {
+                    branchCount++
+                    inBranch = true
+                }
+            } else {
+                inBranch = false
+            }
+
+            if (prevY.isFinite() && currY.isFinite() && !jumpTooLarge) {
+                if (prevY * currY < 0.0) {
+                    bisectRoot(parsedPrimary, angleMode, prevX, currX, paramA, paramB)?.let { addUniqueRoot(roots, it) }
+                } else if (abs(currY) < 1e-6) {
+                    addUniqueRoot(roots, currX)
+                }
+            }
+
+            if (parsedSecondary != null && prevDiff.isFinite() && currDiff.isFinite()) {
+                val diffJump = abs(currDiff - prevDiff)
+                if (diffJump < maxOf(25.0, viewport.ySpan * 3.0)) {
+                    if (prevDiff * currDiff < 0.0) {
+                        bisectIntersection(parsedPrimary, parsedSecondary, angleMode, prevX, currX, paramA, paramB)
+                            ?.let { addUniqueRoot(intersections, it) }
+                    } else if (abs(currDiff) < 1e-6) {
+                        addUniqueRoot(intersections, currX)
+                    }
+                }
+            }
+
+            prevX = currX
+            prevY = currY
+            prevDiff = currDiff
+        }
+
+        val stepOffset = if (angleMode == AngleMode.DEG) 5.0 else 0.1
+        val samples = listOf(-stepOffset, 0.0, stepOffset).map { offset ->
+            val xi = x + offset
+            InspectionSampleRow(
+                x = xi,
+                fx = parsedPrimary.evaluate(xi, angleMode, 0.0, paramA, paramB),
+                gx = parsedSecondary?.evaluate(xi, angleMode, 0.0, paramA, paramB),
+                isCenter = offset == 0.0,
+            )
+        }
+
+        val elapsedMs = ((System.nanoTime() - tStart) / 1_000_000.0).coerceAtLeast(0.1)
+
+        return PointInspectionResult(
+            curveLabel = primaryCurve.label,
+            expression = primaryCurve.expression,
+            x = x,
+            fx = fx,
+            derivative = dy,
+            secondDerivative = d2y,
+            nearestRoot = roots.minByOrNull { abs(it - x) },
+            intersectionX = intersections.minByOrNull { abs(it - x) },
+            secondCurveLabel = if (parsedSecondary != null) secondaryCurve?.label else null,
+            secondCurveExpression = if (parsedSecondary != null) secondaryCurve?.expression else null,
+            samples = samples,
+            branchCount = branchCount.coerceAtLeast(1),
+            sampleCount = scanSteps + 1 + (if (parsedSecondary != null) scanSteps + 1 else 0),
+            computeTimeMs = elapsedMs,
         )
     }
 
@@ -186,15 +302,17 @@ object GraphAnalysisEngine {
         angleMode: AngleMode,
         leftStart: Double,
         rightStart: Double,
+        paramA: Double,
+        paramB: Double,
     ): Double? {
         var a = leftStart
         var b = rightStart
-        var fa = compiled.evaluate(a, angleMode)
-        val fb = compiled.evaluate(b, angleMode)
+        var fa = compiled.evaluate(a, angleMode, 0.0, paramA, paramB)
+        val fb = compiled.evaluate(b, angleMode, 0.0, paramA, paramB)
         if (!fa.isFinite() || !fb.isFinite() || fa * fb > 0.0) return null
         repeat(32) {
             val mid = 0.5 * (a + b)
-            val fm = compiled.evaluate(mid, angleMode)
+            val fm = compiled.evaluate(mid, angleMode, 0.0, paramA, paramB)
             if (!fm.isFinite()) return null
             if (abs(fm) < 1e-10) return mid
             if (fa * fm <= 0.0) {
@@ -205,7 +323,38 @@ object GraphAnalysisEngine {
             }
         }
         val finalMid = 0.5 * (a + b)
-        val finalVal = compiled.evaluate(finalMid, angleMode)
+        val finalVal = compiled.evaluate(finalMid, angleMode, 0.0, paramA, paramB)
+        return if (finalVal.isFinite() && abs(finalVal) < 0.05) finalMid else null
+    }
+
+    private fun bisectIntersection(
+        f: CompiledExpression,
+        g: CompiledExpression,
+        angleMode: AngleMode,
+        leftStart: Double,
+        rightStart: Double,
+        paramA: Double,
+        paramB: Double,
+    ): Double? {
+        var a = leftStart
+        var b = rightStart
+        var fa = f.evaluate(a, angleMode, 0.0, paramA, paramB) - g.evaluate(a, angleMode, 0.0, paramA, paramB)
+        val fb = f.evaluate(b, angleMode, 0.0, paramA, paramB) - g.evaluate(b, angleMode, 0.0, paramA, paramB)
+        if (!fa.isFinite() || !fb.isFinite() || fa * fb > 0.0) return null
+        repeat(32) {
+            val mid = 0.5 * (a + b)
+            val fm = f.evaluate(mid, angleMode, 0.0, paramA, paramB) - g.evaluate(mid, angleMode, 0.0, paramA, paramB)
+            if (!fm.isFinite()) return null
+            if (abs(fm) < 1e-10) return mid
+            if (fa * fm <= 0.0) {
+                b = mid
+            } else {
+                a = mid
+                fa = fm
+            }
+        }
+        val finalMid = 0.5 * (a + b)
+        val finalVal = f.evaluate(finalMid, angleMode, 0.0, paramA, paramB) - g.evaluate(finalMid, angleMode, 0.0, paramA, paramB)
         return if (finalVal.isFinite() && abs(finalVal) < 0.05) finalMid else null
     }
 
@@ -214,15 +363,17 @@ object GraphAnalysisEngine {
         angleMode: AngleMode,
         leftStart: Double,
         rightStart: Double,
+        paramA: Double,
+        paramB: Double,
     ): Double? {
         var a = leftStart
         var b = rightStart
-        var fa = compiled.derivativeAt(a, angleMode)
-        val fb = compiled.derivativeAt(b, angleMode)
+        var fa = compiled.derivativeAt(a, angleMode, paramA, paramB)
+        val fb = compiled.derivativeAt(b, angleMode, paramA, paramB)
         if (!fa.isFinite() || !fb.isFinite() || fa * fb > 0.0) return null
         repeat(28) {
             val mid = 0.5 * (a + b)
-            val fm = compiled.derivativeAt(mid, angleMode)
+            val fm = compiled.derivativeAt(mid, angleMode, paramA, paramB)
             if (!fm.isFinite()) return null
             if (abs(fm) < 1e-8) return mid
             if (fa * fm <= 0.0) {
@@ -241,16 +392,18 @@ object GraphAnalysisEngine {
         a: Double,
         b: Double,
         subIntervals: Int,
+        paramA: Double,
+        paramB: Double,
     ): Double {
         val n = if (subIntervals % 2 == 0) subIntervals else subIntervals + 1
         val h = (b - a) / n
-        val f0 = compiled.evaluate(a, angleMode)
-        val fn = compiled.evaluate(b, angleMode)
+        val f0 = compiled.evaluate(a, angleMode, 0.0, paramA, paramB)
+        val fn = compiled.evaluate(b, angleMode, 0.0, paramA, paramB)
         if (!f0.isFinite() || !fn.isFinite()) return Double.NaN
         var sum = f0 + fn
         for (i in 1 until n) {
             val x = a + i * h
-            val fx = compiled.evaluate(x, angleMode)
+            val fx = compiled.evaluate(x, angleMode, 0.0, paramA, paramB)
             if (!fx.isFinite()) return Double.NaN
             sum += (if (i % 2 == 0) 2.0 else 4.0) * fx
         }

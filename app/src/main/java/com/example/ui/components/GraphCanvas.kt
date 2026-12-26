@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -27,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -83,6 +85,8 @@ private fun DrawScope.drawCurvePath(
     color: Color,
     strokeWidthPx: Float,
     sampleStepPx: Float = 2f,
+    paramA: Double = 1.0,
+    paramB: Double = 1.0,
 ) {
     val w = size.width
     val h = size.height
@@ -96,7 +100,7 @@ private fun DrawScope.drawCurvePath(
     while (px <= w + sampleStepPx) {
         val clampedPx = px.coerceAtMost(w)
         val x = viewport.xMin + (clampedPx / w) * viewport.xSpan
-        val y = compiled.evaluate(x, angleMode)
+        val y = compiled.evaluate(x, angleMode, 0.0, paramA, paramB)
         if (y.isFinite()) {
             val py = ((viewport.yMax - y) / viewport.ySpan * h).toFloat()
             val jumpTooLarge = hasPrev && abs(py - prevPy) > h * 0.9f
@@ -131,6 +135,8 @@ fun MiniGraphPreview(
     angleMode: AngleMode = AngleMode.RAD,
     modifier: Modifier = Modifier,
     strokeWidth: Dp = 2.5.dp,
+    paramA: Double = 1.0,
+    paramB: Double = 1.0,
 ) {
     val extras = GraphLabThemeExtras.colors
     val compiledCurves = remember(curves) {
@@ -173,7 +179,7 @@ fun MiniGraphPreview(
         val pxStroke = strokeWidth.toPx()
         compiledCurves.forEach { (compiled, colorIdx) ->
             val curveColor = extras.plotPalette[colorIdx.mod(extras.plotPalette.size)]
-            drawCurvePath(compiled, viewport, angleMode, curveColor, pxStroke, sampleStepPx = 2f)
+            drawCurvePath(compiled, viewport, angleMode, curveColor, pxStroke, sampleStepPx = 2f, paramA = paramA, paramB = paramB)
         }
     }
 }
@@ -193,6 +199,10 @@ fun InteractiveGraphCanvas(
     onZoomOut: () -> Unit,
     onResetView: () -> Unit,
     modifier: Modifier = Modifier,
+    paramA: Double = 1.0,
+    paramB: Double = 1.0,
+    onOpenInspection: (() -> Unit)? = null,
+    onClearTrace: (() -> Unit)? = null,
 ) {
     val extras = GraphLabThemeExtras.colors
     val colorScheme = MaterialTheme.colorScheme
@@ -216,11 +226,11 @@ fun InteractiveGraphCanvas(
 
     val selectedCurve = curves.firstOrNull { it.id == selectedCurveId } ?: curves.firstOrNull()
     val selectedCompiled = selectedCurve?.let { compiledMap[it.id] }
-    val traceY = remember(selectedCompiled, traceX, angleMode) {
-        selectedCompiled?.evaluate(traceX, angleMode) ?: Double.NaN
+    val traceY = remember(selectedCompiled, traceX, angleMode, paramA, paramB) {
+        selectedCompiled?.evaluate(traceX, angleMode, 0.0, paramA, paramB) ?: Double.NaN
     }
-    val traceSlope = remember(selectedCompiled, traceX, angleMode) {
-        selectedCompiled?.derivativeAt(traceX, angleMode) ?: Double.NaN
+    val traceSlope = remember(selectedCompiled, traceX, angleMode, paramA, paramB) {
+        selectedCompiled?.derivativeAt(traceX, angleMode, paramA, paramB) ?: Double.NaN
     }
 
     Box(
@@ -346,23 +356,23 @@ fun InteractiveGraphCanvas(
                 val isSelected = curve.id == selectedCurve?.id
                 val color = extras.plotPalette[curve.colorIndex.mod(extras.plotPalette.size)]
                 val strokePx = if (isSelected) 3.dp.toPx() else 2.2.dp.toPx()
-                drawCurvePath(compiled, viewport, angleMode, color, strokePx, sampleStepPx = 2f)
+                drawCurvePath(compiled, viewport, angleMode, color, strokePx, sampleStepPx = 2f, paramA = paramA, paramB = paramB)
             }
 
             // Live trace crosshair
             if (traceEnabled && traceX in viewport.xMin..viewport.xMax) {
                 val txPx = ((traceX - viewport.xMin) / viewport.xSpan * w).toFloat()
                 drawLine(
-                    color = colorScheme.primary.copy(alpha = 0.55f),
+                    color = colorScheme.tertiary.copy(alpha = 0.7f),
                     start = Offset(txPx, 0f),
                     end = Offset(txPx, h),
-                    strokeWidth = 1.25.dp.toPx(),
+                    strokeWidth = 1.4.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
                 )
                 curves.forEach { curve ->
                     if (!curve.isVisible) return@forEach
                     val compiled = compiledMap[curve.id] ?: return@forEach
-                    val yVal = compiled.evaluate(traceX, angleMode)
+                    val yVal = compiled.evaluate(traceX, angleMode, 0.0, paramA, paramB)
                     if (yVal.isFinite()) {
                         val py = ((viewport.yMax - yVal) / viewport.ySpan * h).toFloat()
                         if (py in -12f..(h + 12f)) {
@@ -375,45 +385,99 @@ fun InteractiveGraphCanvas(
             }
         }
 
-        // Top-left live trace telemetry chip
+        // Top floating coordinate trace pill (tappable to open Inspection Detail, with Clear button)
         if (traceEnabled && selectedCurve != null) {
             val dotColor = extras.plotPalette[selectedCurve.colorIndex.mod(extras.plotPalette.size)]
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = extras.surfaceContainerLowest.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(999.dp),
+                color = extras.surfaceContainerLowest.copy(alpha = 0.95f),
                 tonalElevation = 1.dp,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
-                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp)),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                    Text(
-                        text = "x = ${ExpressionEngine.formatNumber(traceX, 3)}",
-                        style = MonoSmallStyle,
-                        color = colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "${selectedCurve.label} = ${ExpressionEngine.formatNumber(traceY, 3)}",
-                        style = MonoSmallStyle,
-                        color = colorScheme.primary,
-                    )
-                    if (traceSlope.isFinite()) {
-                        Text(
-                            text = "m = ${ExpressionEngine.formatNumber(traceSlope, 2)}",
-                            style = MonoSmallStyle,
-                            color = colorScheme.onSurfaceVariant,
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .then(
+                                if (onOpenInspection != null) Modifier.clickable(onClick = onOpenInspection)
+                                else Modifier
+                            )
+                            .testTag("graph_trace_inspect_pill")
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
                         )
+                        Text(
+                            text = "x = ${ExpressionEngine.formatNumber(traceX, 4)} · y = ${ExpressionEngine.formatNumber(traceY, 4)}",
+                            style = MonoSmallStyle,
+                            color = colorScheme.onSurface,
+                        )
+                        if (traceSlope.isFinite()) {
+                            Text(
+                                text = "m=${ExpressionEngine.formatNumber(traceSlope, 2)}",
+                                style = MonoSmallStyle,
+                                color = colorScheme.primary,
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (onOpenInspection != null) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colorScheme.primaryContainer.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(onClick = onOpenInspection)
+                                    .testTag("graph_trace_inspect_chip"),
+                            ) {
+                                Text(
+                                    text = "Inspect",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        if (onClearTrace != null) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = extras.surfaceContainer,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(onClick = onClearTrace)
+                                    .testTag("graph_trace_clear_button"),
+                            ) {
+                                Text(
+                                    text = "Clear",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

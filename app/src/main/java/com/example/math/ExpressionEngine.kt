@@ -12,6 +12,8 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.sign
@@ -34,21 +36,49 @@ sealed interface ParseResult {
 class CompiledExpression internal constructor(
     private val root: ExprNode,
 ) {
-    fun evaluate(x: Double, angleMode: AngleMode = AngleMode.RAD, ans: Double = 0.0): Double {
+    fun evaluate(
+        x: Double,
+        angleMode: AngleMode = AngleMode.RAD,
+        ans: Double = 0.0,
+        a: Double = 1.0,
+        b: Double = 1.0,
+    ): Double {
         return try {
-            val result = root.eval(x, angleMode, ans)
+            val result = root.eval(x, angleMode, ans, a, b)
             if (result.isFinite()) result else Double.NaN
         } catch (_: Exception) {
             Double.NaN
         }
     }
 
-    fun derivativeAt(x: Double, angleMode: AngleMode = AngleMode.RAD): Double {
+    fun derivativeAt(
+        x: Double,
+        angleMode: AngleMode = AngleMode.RAD,
+        a: Double = 1.0,
+        b: Double = 1.0,
+    ): Double {
         val h = 1e-5
-        val yPlus = evaluate(x + h, angleMode)
-        val yMinus = evaluate(x - h, angleMode)
+        val yPlus = evaluate(x + h, angleMode, 0.0, a, b)
+        val yMinus = evaluate(x - h, angleMode, 0.0, a, b)
         return if (yPlus.isFinite() && yMinus.isFinite()) {
             (yPlus - yMinus) / (2.0 * h)
+        } else {
+            Double.NaN
+        }
+    }
+
+    fun secondDerivativeAt(
+        x: Double,
+        angleMode: AngleMode = AngleMode.RAD,
+        a: Double = 1.0,
+        b: Double = 1.0,
+    ): Double {
+        val h = 1e-4
+        val yPlus = evaluate(x + h, angleMode, 0.0, a, b)
+        val yCenter = evaluate(x, angleMode, 0.0, a, b)
+        val yMinus = evaluate(x - h, angleMode, 0.0, a, b)
+        return if (yPlus.isFinite() && yCenter.isFinite() && yMinus.isFinite()) {
+            (yPlus - 2.0 * yCenter + yMinus) / (h * h)
         } else {
             Double.NaN
         }
@@ -56,24 +86,32 @@ class CompiledExpression internal constructor(
 }
 
 internal sealed interface ExprNode {
-    fun eval(x: Double, angleMode: AngleMode, ans: Double): Double
+    fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double
 }
 
 private data class NumberNode(val value: Double) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double) = value
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = value
 }
 
 private data object VariableXNode : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double) = x
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = x
+}
+
+private data object ParamANode : ExprNode {
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = a
+}
+
+private data object ParamBNode : ExprNode {
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = b
 }
 
 private data object AnsNode : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double) = ans
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double) = ans
 }
 
 private data class UnaryNode(val op: Char, val operand: ExprNode) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double): Double {
-        val v = operand.eval(x, angleMode, ans)
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double {
+        val v = operand.eval(x, angleMode, ans, a, b)
         return when (op) {
             '+' -> v
             '-' -> -v
@@ -83,8 +121,8 @@ private data class UnaryNode(val op: Char, val operand: ExprNode) : ExprNode {
 }
 
 private data class FactorialNode(val operand: ExprNode) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double): Double {
-        val v = operand.eval(x, angleMode, ans)
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double {
+        val v = operand.eval(x, angleMode, ans, a, b)
         if (!v.isFinite() || v < 0.0 || v > 170.0 || v != floor(v)) return Double.NaN
         var acc = 1.0
         var i = 2
@@ -98,9 +136,9 @@ private data class FactorialNode(val operand: ExprNode) : ExprNode {
 }
 
 private data class BinaryNode(val op: Char, val left: ExprNode, val right: ExprNode) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double): Double {
-        val l = left.eval(x, angleMode, ans)
-        val r = right.eval(x, angleMode, ans)
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double {
+        val l = left.eval(x, angleMode, ans, a, b)
+        val r = right.eval(x, angleMode, ans, a, b)
         return when (op) {
             '+' -> l + r
             '-' -> l - r
@@ -113,9 +151,11 @@ private data class BinaryNode(val op: Char, val left: ExprNode, val right: ExprN
     }
 }
 
-private data class FunctionNode(val name: String, val arg: ExprNode) : ExprNode {
-    override fun eval(x: Double, angleMode: AngleMode, ans: Double): Double {
-        val v = arg.eval(x, angleMode, ans)
+private data class FunctionNode(val name: String, val args: List<ExprNode>) : ExprNode {
+    override fun eval(x: Double, angleMode: AngleMode, ans: Double, a: Double, b: Double): Double {
+        if (args.isEmpty()) return Double.NaN
+        val v = args[0].eval(x, angleMode, ans, a, b)
+        val v2 = if (args.size >= 2) args[1].eval(x, angleMode, ans, a, b) else Double.NaN
         val toRad = if (angleMode == AngleMode.DEG) Math.PI / 180.0 else 1.0
         val fromRad = if (angleMode == AngleMode.DEG) 180.0 / Math.PI else 1.0
         return when (name) {
@@ -153,6 +193,10 @@ private data class FunctionNode(val name: String, val arg: ExprNode) : ExprNode 
             "ceil" -> ceil(v)
             "round" -> round(v)
             "sign" -> sign(v)
+            "min" -> if (v2.isFinite()) min(v, v2) else v
+            "max" -> if (v2.isFinite()) max(v, v2) else v
+            "pow" -> if (v2.isFinite()) v.pow(v2) else Double.NaN
+            "mod" -> if (!v2.isFinite() || abs(v2) < 1e-12) Double.NaN else v % v2
             else -> Double.NaN
         }
     }
@@ -166,7 +210,10 @@ object ExpressionEngine {
         "sinh", "cosh", "tanh",
         "sqrt", "cbrt", "abs", "ln", "log", "exp",
         "floor", "ceil", "round", "sign",
+        "min", "max", "pow", "mod",
     )
+
+    private val sortedFunctions = functions.sortedByDescending { it.length }
 
     private val constants = mapOf(
         "pi" to Math.PI,
@@ -175,29 +222,58 @@ object ExpressionEngine {
         "phi" to ((1.0 + sqrt(5.0)) / 2.0),
     )
 
+    private val sortedConstants = constants.keys.sortedByDescending { it.length }
+
     private sealed interface Token {
         data class Number(val value: Double) : Token
         data class Ident(val name: String) : Token
         data class Op(val char: Char) : Token
         data object LParen : Token
         data object RParen : Token
+        data object Comma : Token
     }
 
     fun normalizeInput(raw: String): String {
         var s = raw.trim()
-        // Strip leading "y=" or "f(x)=" if user pastes it
-        s = s.replace(Regex("^(y|f\\(x\\)|g\\(x\\)|h\\(x\\))\\s*=\\s*", RegexOption.IGNORE_CASE), "")
-        return s
+        // Strip leading "y =", "y <=", "f(x) =", etc. if user types/pastes relation syntax
+        s = s.replace(
+            Regex("^(y|f\\(x\\)|g\\(x\\)|h\\(x\\))\\s*(<=|>=|≤|≥|<|>|=)\\s*", RegexOption.IGNORE_CASE),
+            "",
+        )
+        s = s
             .replace("×", "*")
             .replace("·", "*")
             .replace("÷", "/")
             .replace("−", "-")
             .replace("–", "-")
+            .replace("≤", "<=")
+            .replace("≥", ">=")
             .replace("π", "pi")
             .replace("√(", "sqrt(")
             .replace("√", "sqrt")
             .replace("²", "^2")
             .replace("³", "^3")
+
+        // If the remaining expression contains '=' (e.g. "x^2 = 4"), rewrite as "(lhs)-(rhs)"
+        val eqIdx = s.indexOf('=')
+        if (eqIdx > 0 && !s.contains("<=") && !s.contains(">=")) {
+            val lhs = s.substring(0, eqIdx).trim()
+            val rhs = s.substring(eqIdx + 1).trim()
+            if (lhs.isNotEmpty() && rhs.isNotEmpty()) {
+                s = "($lhs)-($rhs)"
+            }
+        } else {
+            // For standalone inequalities like "sin(x) <= 0.5", plot boundary difference or strip comparator cleanly
+            val compMatch = Regex("^(.+?)\\s*(<=|>=|<|>)\\s*(.+)$").matchEntire(s)
+            if (compMatch != null) {
+                val lhs = compMatch.groupValues[1].trim()
+                val rhs = compMatch.groupValues[3].trim()
+                if (lhs.isNotEmpty() && rhs.isNotEmpty()) {
+                    s = if (lhs.equals("0", true)) rhs else "($lhs)-($rhs)"
+                }
+            }
+        }
+        return s
     }
 
     fun parse(raw: String): ParseResult {
@@ -219,11 +295,17 @@ object ExpressionEngine {
         }
     }
 
-    fun evaluateScalar(raw: String, angleMode: AngleMode = AngleMode.RAD, ans: Double = 0.0): Result<Double> {
+    fun evaluateScalar(
+        raw: String,
+        angleMode: AngleMode = AngleMode.RAD,
+        ans: Double = 0.0,
+        a: Double = 1.0,
+        b: Double = 1.0,
+    ): Result<Double> {
         return when (val parsed = parse(raw)) {
             is ParseResult.Error -> Result.failure(IllegalArgumentException(parsed.message))
             is ParseResult.Success -> {
-                val value = parsed.expression.evaluate(0.0, angleMode, ans)
+                val value = parsed.expression.evaluate(0.0, angleMode, ans, a, b)
                 if (value.isFinite()) Result.success(value)
                 else Result.failure(ArithmeticException("Undefined result"))
             }
@@ -263,10 +345,9 @@ object ExpressionEngine {
                     val start = i
                     while (i < input.length && input[i].isLetter()) i++
                     val word = input.substring(start, i).lowercase()
-                    if (word in functions || word in constants || word == "x" || word == "t" || word == "ans") {
+                    if (word in functions || word in constants || word == "x" || word == "t" || word == "a" || word == "b" || word == "ans") {
                         tokens.add(Token.Ident(word))
                     } else {
-                        // Allow shorthand like "sinx" or "2ex"
                         splitIdentifier(word, tokens)
                     }
                 }
@@ -282,6 +363,10 @@ object ExpressionEngine {
                     tokens.add(Token.RParen)
                     i++
                 }
+                c == ',' -> {
+                    tokens.add(Token.Comma)
+                    i++
+                }
                 c == '|' -> {
                     throw ParseException("Use abs(...) for absolute value")
                 }
@@ -294,21 +379,33 @@ object ExpressionEngine {
     private fun splitIdentifier(word: String, out: MutableList<Token>) {
         var remaining = word
         while (remaining.isNotEmpty()) {
-            val matchedFn = functions.sortedByDescending { it.length }.firstOrNull { remaining.startsWith(it) }
+            val matchedFn = sortedFunctions.firstOrNull { remaining.startsWith(it) }
             if (matchedFn != null) {
                 out.add(Token.Ident(matchedFn))
                 remaining = remaining.removePrefix(matchedFn)
                 continue
             }
-            val matchedConst = constants.keys.sortedByDescending { it.length }.firstOrNull { remaining.startsWith(it) }
+            if (remaining.startsWith("ans")) {
+                out.add(Token.Ident("ans"))
+                remaining = remaining.removePrefix("ans")
+                continue
+            }
+            val matchedConst = sortedConstants.firstOrNull { remaining.startsWith(it) }
             if (matchedConst != null) {
                 out.add(Token.Ident(matchedConst))
                 remaining = remaining.removePrefix(matchedConst)
                 continue
             }
-            if (remaining.startsWith("x")) {
-                out.add(Token.Ident("x"))
-                remaining = remaining.removePrefix("x")
+            val singleVar = when {
+                remaining.startsWith("x") -> "x"
+                remaining.startsWith("t") -> "t"
+                remaining.startsWith("a") -> "a"
+                remaining.startsWith("b") -> "b"
+                else -> null
+            }
+            if (singleVar != null) {
+                out.add(Token.Ident(singleVar))
+                remaining = remaining.removePrefix(singleVar)
                 continue
             }
             throw ParseException("Unknown identifier '$word'")
@@ -435,21 +532,27 @@ object ExpressionEngine {
                     consume()
                     when {
                         t.name == "x" || t.name == "t" -> VariableXNode
+                        t.name == "a" -> ParamANode
+                        t.name == "b" -> ParamBNode
                         t.name == "ans" -> AnsNode
                         t.name in constants -> NumberNode(constants.getValue(t.name))
                         t.name in functions -> {
-                            val arg = if (peek() is Token.LParen) {
+                            val args = mutableListOf<ExprNode>()
+                            if (peek() is Token.LParen) {
                                 consume()
-                                val inside = parseExpression()
+                                args.add(parseExpression())
+                                while (peek() is Token.Comma) {
+                                    consume()
+                                    args.add(parseExpression())
+                                }
                                 if (peek() !is Token.RParen) {
                                     throw ParseException("Missing ')' after ${t.name}(...")
                                 }
                                 consume()
-                                inside
                             } else {
-                                parseUnary()
+                                args.add(parseUnary())
                             }
-                            FunctionNode(t.name, arg)
+                            FunctionNode(t.name, args)
                         }
                         else -> throw ParseException("Unknown '${t.name}'")
                     }

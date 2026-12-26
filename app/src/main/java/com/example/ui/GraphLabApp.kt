@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -45,10 +46,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import android.content.Intent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,8 +56,10 @@ import com.example.R
 import com.example.math.AppTab
 import com.example.math.SubRoute
 import com.example.ui.screens.CalculatorScreen
+import com.example.ui.screens.GraphEditorKeypadScreen
 import com.example.ui.screens.GraphStudioScreen
 import com.example.ui.screens.HomeLabScreen
+import com.example.ui.screens.InspectionDetailScreen
 import com.example.ui.screens.LearnScreen
 import com.example.ui.screens.PhysicsLabScreen
 import com.example.ui.screens.ProjectsScreen
@@ -118,6 +120,49 @@ fun GraphLabApp(
                         onBack = viewModel::navigateBack,
                         onOpenLessonInStudio = viewModel::openLessonInStudio,
                     )
+                    SubRoute.INSPECTION_DETAIL -> InspectionDetailScreen(
+                        curves = state.curves,
+                        selectedCurveId = state.selectedCurveId,
+                        viewport = state.viewport,
+                        angleMode = state.angleMode,
+                        traceX = state.traceX,
+                        paramA = state.paramA,
+                        paramB = state.paramB,
+                        onBack = viewModel::navigateBack,
+                        onToggleAngleMode = viewModel::toggleAngleMode,
+                        onTraceXChange = viewModel::setTraceX,
+                    )
+                    SubRoute.GRAPH_EDITOR_KEYPAD -> GraphEditorKeypadScreen(
+                        curves = state.curves,
+                        viewport = state.viewport,
+                        angleMode = state.angleMode,
+                        showGrid = state.showGrid,
+                        traceEnabled = state.traceEnabled,
+                        traceX = state.traceX,
+                        selectedCurveId = state.selectedCurveId,
+                        paramA = state.paramA,
+                        paramB = state.paramB,
+                        canUndo = state.canUndo,
+                        canRedo = state.canRedo,
+                        onBack = viewModel::navigateBack,
+                        onOpenProjects = { viewModel.selectTab(AppTab.PROJECTS) },
+                        onSaveProject = viewModel::saveCurrentProject,
+                        onOpenInspection = { viewModel.openSubRoute(SubRoute.INSPECTION_DETAIL) },
+                        onToggleAngleMode = viewModel::toggleAngleMode,
+                        onViewportChange = viewModel::updateViewport,
+                        onTraceXChange = viewModel::setTraceX,
+                        onClearTrace = viewModel::clearTrace,
+                        onZoomIn = { viewModel.zoomViewport(0.75) },
+                        onZoomOut = { viewModel.zoomViewport(1.333) },
+                        onResetView = viewModel::resetViewport,
+                        onSelectCurve = viewModel::selectCurve,
+                        onUpdateCurveExpression = viewModel::updateCurveExpression,
+                        onToggleCurveVisibility = viewModel::toggleCurveVisibility,
+                        onAddCurve = { viewModel.addCurve() },
+                        onRemoveCurve = viewModel::removeCurve,
+                        onUndo = viewModel::undoCurveEdit,
+                        onRedo = viewModel::redoCurveEdit,
+                    )
                     SubRoute.NONE -> when (tab) {
                         AppTab.LAB -> HomeLabScreen(
                             angleMode = state.angleMode,
@@ -144,6 +189,10 @@ fun GraphLabApp(
                             traceEnabled = state.traceEnabled,
                             traceX = state.traceX,
                             selectedCurveId = state.selectedCurveId,
+                            paramA = state.paramA,
+                            paramB = state.paramB,
+                            paramAAnimating = state.paramAAnimating,
+                            paramBAnimating = state.paramBAnimating,
                             analysisResult = state.analysisResult,
                             isAnalyzing = state.isAnalyzing,
                             exportJobState = state.exportJobState,
@@ -151,6 +200,7 @@ fun GraphLabApp(
                             onCycleThemeMode = { viewModel.cycleThemeMode(isDarkTheme) },
                             onToggleGrid = viewModel::toggleGrid,
                             onToggleTrace = viewModel::toggleTrace,
+                            onClearTrace = viewModel::clearTrace,
                             onViewportChange = viewModel::updateViewport,
                             onZoomIn = { viewModel.zoomViewport(0.75) },
                             onZoomOut = { viewModel.zoomViewport(1.333) },
@@ -163,6 +213,12 @@ fun GraphLabApp(
                             onAddCurve = { viewModel.addCurve() },
                             onRemoveCurve = viewModel::removeCurve,
                             onAppendToken = viewModel::appendTokenToSelectedCurve,
+                            onParamAChange = viewModel::setParamA,
+                            onParamBChange = viewModel::setParamB,
+                            onToggleParamAAnimation = viewModel::toggleParamAAnimation,
+                            onToggleParamBAnimation = viewModel::toggleParamBAnimation,
+                            onOpenInspection = { viewModel.openSubRoute(SubRoute.INSPECTION_DETAIL) },
+                            onOpenKeypad = { viewModel.openSubRoute(SubRoute.GRAPH_EDITOR_KEYPAD) },
                             onSaveProject = viewModel::saveCurrentProject,
                             onAnalyzeCurve = viewModel::analyzeSelectedCurve,
                             onStartExport = { format ->
@@ -190,6 +246,8 @@ fun GraphLabApp(
                         )
                         AppTab.PROJECTS -> ProjectsScreen(
                             projects = projects,
+                            selectedCategory = state.selectedProjectCategory,
+                            onSelectCategory = viewModel::selectProjectCategory,
                             onOpenProject = viewModel::openProject,
                             onDuplicateProject = viewModel::duplicateProject,
                             onDeleteProject = viewModel::deleteProject,
@@ -243,11 +301,13 @@ fun GraphLabApp(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
-                    GraphLabBottomTabBar(
-                        activeTab = state.activeTab,
-                        isSubRouteOpen = state.subRoute != SubRoute.NONE,
-                        onSelectTab = viewModel::selectTab,
-                    )
+                    if (state.subRoute == SubRoute.NONE) {
+                        GraphLabBottomTabBar(
+                            activeTab = state.activeTab,
+                            isSubRouteOpen = false,
+                            onSelectTab = viewModel::selectTab,
+                        )
+                    }
                 },
             ) { innerPadding ->
                 mainContent(Modifier.fillMaxSize().padding(innerPadding))

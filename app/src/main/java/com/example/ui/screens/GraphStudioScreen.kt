@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,17 +25,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.math.AngleMode
@@ -91,6 +96,10 @@ fun GraphStudioScreen(
     traceEnabled: Boolean,
     traceX: Double,
     selectedCurveId: String,
+    paramA: Double,
+    paramB: Double,
+    paramAAnimating: Boolean,
+    paramBAnimating: Boolean,
     analysisResult: CurveAnalysisResult?,
     isAnalyzing: Boolean,
     exportJobState: ExportJobState,
@@ -98,6 +107,7 @@ fun GraphStudioScreen(
     onCycleThemeMode: () -> Unit,
     onToggleGrid: () -> Unit,
     onToggleTrace: () -> Unit,
+    onClearTrace: () -> Unit,
     onViewportChange: (GraphViewport) -> Unit,
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
@@ -110,6 +120,12 @@ fun GraphStudioScreen(
     onAddCurve: () -> Unit,
     onRemoveCurve: (String) -> Unit,
     onAppendToken: (String) -> Unit,
+    onParamAChange: (Double) -> Unit,
+    onParamBChange: (Double) -> Unit,
+    onToggleParamAAnimation: () -> Unit,
+    onToggleParamBAnimation: () -> Unit,
+    onOpenInspection: () -> Unit,
+    onOpenKeypad: () -> Unit,
     onSaveProject: (title: String, note: String) -> Unit,
     onAnalyzeCurve: () -> Unit,
     onStartExport: (ExportFormat) -> Unit,
@@ -124,7 +140,15 @@ fun GraphStudioScreen(
     var showExportDialog by remember { mutableStateOf(false) }
 
     val quickTokens = remember {
-        listOf("x", "^2", "^", "(", ")", "sin(", "cos(", "tan(", "sqrt(", "abs(", "ln(", "exp(", "pi", "/")
+        listOf(
+            "x" to "x",
+            "x²" to "^2",
+            "√" to "sqrt(",
+            "π" to "pi",
+            "sin" to "sin(",
+            "cos" to "cos(",
+            "1/x" to "1/",
+        )
     }
 
     Box(
@@ -139,7 +163,7 @@ fun GraphStudioScreen(
                 .widthIn(max = 720.dp)
                 .padding(horizontal = 16.dp)
                 .padding(top = 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Header toolbar
             Row(
@@ -205,14 +229,28 @@ fun GraphStudioScreen(
                 }
             }
 
-            // Studio Tools Strip (Grid, Trace, Analyze, Background Export)
+            // Studio Tools Strip (Grid, Trace, Inspect, Keypad, Analyze, Background Export)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                StudioToolChip(
+                    label = "Keypad",
+                    icon = Icons.Outlined.Dialpad,
+                    active = false,
+                    onClick = onOpenKeypad,
+                    testTag = "studio_keypad_button",
+                )
+                StudioToolChip(
+                    label = "Inspect",
+                    icon = Icons.Outlined.Tune,
+                    active = false,
+                    onClick = onOpenInspection,
+                    testTag = "studio_inspect_button",
+                )
                 StudioToolChip(
                     label = "Grid",
                     icon = Icons.Outlined.GridOn,
@@ -255,198 +293,242 @@ fun GraphStudioScreen(
                 traceEnabled = traceEnabled,
                 traceX = traceX,
                 selectedCurveId = selectedCurveId,
+                paramA = paramA,
+                paramB = paramB,
                 onViewportChange = onViewportChange,
                 onTraceXChange = onTraceXChange,
+                onOpenInspection = onOpenInspection,
+                onClearTrace = onClearTrace,
                 onZoomIn = onZoomIn,
                 onZoomOut = onZoomOut,
                 onResetView = onResetView,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .heightIn(min = 240.dp),
+                    .heightIn(min = 210.dp),
             )
 
-            // Quick Function Palette Bar
-            Row(
+            // Bottom-Reachable Expression & Parameter Dock
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                quickTokens.forEach { token ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = extras.surfaceContainerLowest,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onAppendToken(token) },
-                    ) {
-                        Text(
-                            text = token,
-                            style = MonoSmallStyle,
-                            color = colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-            }
-
-            // Curve Expressions List
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = extras.surfaceContainerLowest,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 210.dp)
-                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp)),
-            ) {
-                Column(
+                // Curve Expressions List
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = extras.surfaceContainerLowest,
                     modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 4.dp),
+                        .fillMaxWidth()
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp)),
                 ) {
-                    curves.forEachIndexed { idx, curve ->
-                        val isSelected = curve.id == selectedCurveId
-                        val parseError = if (curve.expression.isBlank()) {
-                            null
-                        } else {
-                            (ExpressionEngine.parse(curve.expression) as? ParseResult.Error)?.message
-                        }
-                        val curveColor = extras.plotPalette[curve.colorIndex.mod(extras.plotPalette.size)]
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        curves.forEachIndexed { idx, curve ->
+                            val isSelected = curve.id == selectedCurveId
+                            val parseError = if (curve.expression.isBlank()) {
+                                null
+                            } else {
+                                (ExpressionEngine.parse(curve.expression) as? ParseResult.Error)?.message
+                            }
+                            val curveColor = extras.plotPalette[curve.colorIndex.mod(extras.plotPalette.size)]
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    if (isSelected) extras.surfaceContainerLow else extras.surfaceContainerLowest
-                                )
-                                .clickable { onSelectCurve(curve.id) }
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (isSelected) extras.surfaceContainerLow else extras.surfaceContainerLowest
+                                    )
+                                    .clickable { onSelectCurve(curve.id) }
+                                    .padding(horizontal = 12.dp, vertical = 2.dp),
                             ) {
-                                // Clickable color swatch (cycles color)
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(CircleShape)
-                                        .clickable { onCycleCurveColor(curve.id) },
-                                    contentAlignment = Alignment.Center,
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(16.dp)
+                                            .minimumInteractiveComponentSize()
                                             .clip(CircleShape)
-                                            .background(
-                                                if (curve.isVisible) curveColor else curveColor.copy(alpha = 0.28f)
-                                            )
-                                            .border(1.dp, colorScheme.outlineVariant, CircleShape),
+                                            .clickable { onCycleCurveColor(curve.id) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (curve.isVisible) curveColor else curveColor.copy(alpha = 0.28f)
+                                                )
+                                                .border(1.dp, colorScheme.outlineVariant, CircleShape),
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "${curve.label}=",
+                                        style = MonoSmallStyle,
+                                        color = colorScheme.onSurfaceVariant,
                                     )
-                                }
 
-                                Text(
-                                    text = "${curve.label} =",
-                                    style = MonoSmallStyle,
-                                    color = colorScheme.onSurfaceVariant,
-                                )
-
-                                BasicTextField(
-                                    value = curve.expression,
-                                    onValueChange = {
-                                        onSelectCurve(curve.id)
-                                        onUpdateCurveExpression(curve.id, it)
-                                    },
-                                    singleLine = true,
-                                    textStyle = MonoMediumStyle.copy(color = colorScheme.onSurface),
-                                    cursorBrush = SolidColor(colorScheme.primary),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("curve_input_$idx")
-                                        .padding(vertical = 8.dp),
-                                    decorationBox = { inner ->
-                                        if (curve.expression.isEmpty()) {
-                                            Text(
-                                                text = "e.g. sin(x) or x^2 - 1",
-                                                style = MonoMediumStyle,
-                                                color = colorScheme.outline,
-                                            )
-                                        }
-                                        inner()
-                                    },
-                                )
-
-                                IconButton(
-                                    onClick = { onToggleCurveVisibility(curve.id) },
-                                    modifier = Modifier.testTag("curve_visibility_$idx"),
-                                ) {
-                                    Icon(
-                                        imageVector = if (curve.isVisible) {
-                                            Icons.Outlined.Visibility
-                                        } else {
-                                            Icons.Outlined.VisibilityOff
+                                    BasicTextField(
+                                        value = curve.expression,
+                                        onValueChange = {
+                                            onSelectCurve(curve.id)
+                                            onUpdateCurveExpression(curve.id, it)
                                         },
-                                        contentDescription = stringResource(R.string.cd_toggle_curve_visibility),
-                                        tint = if (curve.isVisible) curveColor else colorScheme.outline,
-                                        modifier = Modifier.size(19.dp),
+                                        singleLine = true,
+                                        textStyle = MonoMediumStyle.copy(color = colorScheme.onSurface),
+                                        cursorBrush = SolidColor(colorScheme.primary),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("curve_input_$idx")
+                                            .padding(vertical = 8.dp),
+                                        decorationBox = { inner ->
+                                            if (curve.expression.isEmpty()) {
+                                                Text(
+                                                    text = "e.g. a*sin(b*x)",
+                                                    style = MonoMediumStyle,
+                                                    color = colorScheme.outline,
+                                                )
+                                            }
+                                            inner()
+                                        },
                                     )
-                                }
 
-                                IconButton(
-                                    onClick = { onRemoveCurve(curve.id) },
-                                    modifier = Modifier.testTag("curve_delete_$idx"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.cd_delete_curve),
-                                        tint = colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
+                                    IconButton(
+                                        onClick = { onToggleCurveVisibility(curve.id) },
+                                        modifier = Modifier.testTag("curve_visibility_$idx"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (curve.isVisible) {
+                                                Icons.Outlined.Visibility
+                                            } else {
+                                                Icons.Outlined.VisibilityOff
+                                            },
+                                            contentDescription = stringResource(R.string.cd_toggle_curve_visibility),
+                                            tint = if (curve.isVisible) curveColor else colorScheme.outline,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = { onRemoveCurve(curve.id) },
+                                        modifier = Modifier.testTag("curve_delete_$idx"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.cd_delete_curve),
+                                            tint = colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                                if (parseError != null) {
+                                    Text(
+                                        text = parseError,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colorScheme.error,
+                                        modifier = Modifier.padding(start = 52.dp, bottom = 4.dp),
                                     )
                                 }
                             }
-                            if (parseError != null) {
+                        }
+
+                        // Add Curve row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onAddCurve)
+                                .testTag("add_curve_button")
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.cd_add_curve),
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Add f(x)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colorScheme.primary,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "${curves.size} active",
+                                style = MonoSmallStyle,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Parameter Sliders Card (matching Stitch 2D Graph Studio)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = extras.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        StudioParameterSliderRow(
+                            name = "a",
+                            value = paramA,
+                            range = -3f..3f,
+                            isPlaying = paramAAnimating,
+                            onValueChange = onParamAChange,
+                            onTogglePlay = onToggleParamAAnimation,
+                            playTag = "param_a_play_button",
+                            sliderTag = "param_a_slider",
+                        )
+                        StudioParameterSliderRow(
+                            name = "b",
+                            value = paramB,
+                            range = 0.2f..4f,
+                            isPlaying = paramBAnimating,
+                            onValueChange = onParamBChange,
+                            onTogglePlay = onToggleParamBAnimation,
+                            playTag = "param_b_play_button",
+                            sliderTag = "param_b_slider",
+                        )
+                    }
+                }
+
+                // 7-Column Quick-Math Keycap Strip (matching Stitch)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    quickTokens.forEach { (display, insert) ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = extras.surfaceContainerLowest,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onAppendToken(insert) },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = parseError,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colorScheme.error,
-                                    modifier = Modifier.padding(start = 56.dp, bottom = 4.dp),
+                                    text = display,
+                                    style = MonoSmallStyle,
+                                    color = colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp),
                                 )
                             }
                         }
-                    }
-
-                    // Add Curve row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onAddCurve)
-                            .testTag("add_curve_button")
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.cd_add_curve),
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Add Function",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colorScheme.primary,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "${curves.size} active",
-                            style = MonoSmallStyle,
-                            color = colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -490,6 +572,66 @@ fun GraphStudioScreen(
                 showExportDialog = false
                 onDismissExport()
             },
+        )
+    }
+}
+
+@Composable
+private fun StudioParameterSliderRow(
+    name: String,
+    value: Double,
+    range: ClosedFloatingPointRange<Float>,
+    isPlaying: Boolean,
+    onValueChange: (Double) -> Unit,
+    onTogglePlay: () -> Unit,
+    playTag: String,
+    sliderTag: String,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extras = GraphLabThemeExtras.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        IconButton(
+            onClick = onTogglePlay,
+            modifier = Modifier.testTag(playTag),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(extras.surfaceContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Animate parameter $name",
+                    tint = colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Text(
+            text = "$name =",
+            style = MonoSmallStyle,
+            color = colorScheme.onSurface,
+        )
+        Slider(
+            value = value.toFloat().coerceIn(range.start, range.endInclusive),
+            onValueChange = { onValueChange(it.toDouble()) },
+            valueRange = range,
+            modifier = Modifier
+                .weight(1f)
+                .testTag(sliderTag),
+        )
+        Text(
+            text = ExpressionEngine.formatNumber(value, 2),
+            style = MonoSmallStyle,
+            color = colorScheme.primary,
+            modifier = Modifier.width(44.dp),
+            textAlign = TextAlign.End,
         )
     }
 }
@@ -586,7 +728,6 @@ private fun CurveAnalysisSheetContent(
                 color = colorScheme.onSurfaceVariant,
             )
         } else if (result != null) {
-            // Key integral and range metrics
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -618,7 +759,6 @@ private fun CurveAnalysisSheetContent(
                 )
             }
 
-            // Roots
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Roots (tap to trace)",
@@ -660,7 +800,6 @@ private fun CurveAnalysisSheetContent(
                 }
             }
 
-            // Extrema
             if (result.extrema.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -695,7 +834,6 @@ private fun CurveAnalysisSheetContent(
                 }
             }
 
-            // Table of values
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Sampled Table",

@@ -1,0 +1,559 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Physics Lab</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#004E9F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0066CC',
+        'light-on-primary-container': '#DFE8FF',
+        'light-secondary': '#495F87',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#B9CFFD',
+        'light-on-secondary-container': '#425880',
+        'light-tertiary': '#883700',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#AF4900',
+        'light-on-tertiary-container': '#FFE3D6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#191C22',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#D8D9E2',
+        'light-surface-bright': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FC',
+        'light-surface-container': '#ECEDF6',
+        'light-surface-container-high': '#E6E8F1',
+        'light-surface-container-highest': '#E1E2EB',
+        'light-on-surface': '#191C22',
+        'light-surface-variant': '#DEE2F1',
+        'light-on-surface-variant': '#414753',
+        'light-outline': '#727784',
+        'light-outline-variant': '#C1C6D5',
+        'light-inverse-surface': '#2E3037',
+        'light-inverse-on-surface': '#EFF0F9',
+        'light-inverse-primary': '#AAC7FF',
+        'dark-primary': '#AAC7FF',
+        'dark-on-primary': '#002F65',
+        'dark-primary-container': '#0066CC',
+        'dark-on-primary-container': '#DFE8FF',
+        'dark-secondary': '#B0C7F5',
+        'dark-on-secondary': '#183055',
+        'dark-secondary-container': '#334970',
+        'dark-on-secondary-container': '#A2B9E6',
+        'dark-tertiary': '#FFB692',
+        'dark-on-tertiary': '#562000',
+        'dark-tertiary-container': '#AF4900',
+        'dark-on-tertiary-container': '#FFE3D6',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#10131A',
+        'dark-on-background': '#E1E2EB',
+        'dark-surface': '#10131A',
+        'dark-surface-dim': '#10131A',
+        'dark-surface-bright': '#363940',
+        'dark-surface-container-lowest': '#0B0E14',
+        'dark-surface-container-low': '#191C22',
+        'dark-surface-container': '#1D2026',
+        'dark-surface-container-high': '#272A31',
+        'dark-surface-container-highest': '#32353C',
+        'dark-on-surface': '#E1E2EB',
+        'dark-surface-variant': '#414753',
+        'dark-on-surface-variant': '#C1C6D5',
+        'dark-outline': '#8B919E',
+        'dark-outline-variant': '#414753',
+        'dark-inverse-surface': '#E1E2EB',
+        'dark-inverse-on-surface': '#2E3037',
+        'dark-inverse-primary': '#005CBA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '22px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'sheet-enter': '240ms',
+        'sheet-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+        'sheet-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    input[type="range"] { accent-color: #004E9F; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto flex flex-col bg-light-background" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Compact iOS Navigation Header -->
+    <header class="sticky top-0 z-20 px-gutter-md py-gutter-sm bg-light-surface-container-lowest border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-xs">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to Lab" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back_ios_new</span>
+        </button>
+        <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">
+          Physics Lab
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <!-- Unit System Segmented Pill -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+          <div role="tablist" aria-label="Unit system" class="inline-flex items-center p-gutter-xs rounded-full bg-light-surface-container">
+            <button role="tab" id="tab-si" aria-selected="true" aria-controls="panel-si" tabindex="0" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm">SI</span>
+            </button>
+            <button role="tab" id="tab-imp" aria-selected="false" aria-controls="panel-imp" tabindex="-1" class="px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm">FT/S</span>
+            </button>
+          </div>
+          <div role="tabpanel" id="panel-si" aria-labelledby="tab-si" tabindex="0" class="hidden"></div>
+        </div>
+
+        <button id="btn-reset-sim" type="button" aria-label="Reset simulation" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">refresh</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Trajectory Canvas Card -->
+      <section aria-label="Projectile trajectory simulation" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden flex flex-col">
+        <div class="px-gutter-lg py-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="w-2.5 h-2.5 rounded-full bg-light-primary shrink-0"></span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Projectile Motion</span>
+          </div>
+          <span id="sim-time-pill" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant">
+            t = 0.00 s
+          </span>
+        </div>
+
+        <div class="relative w-full h-56 bg-light-surface-container-low">
+          <canvas id="physics-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+          <div class="absolute top-2.5 right-2.5 flex items-center gap-gutter-xs">
+            <button id="btn-play-pause" type="button" aria-label="Play or pause simulation" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-8 rounded-full bg-light-primary text-light-on-primary shadow-sm transition-transform duration-state-change ease-state-change active:scale-95">
+              <span id="play-icon" class="material-symbols-outlined text-[16px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              <span id="play-label" data-design-text-token="label-sm" class="font-body text-label-sm">Launch</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Telemetry Readout Grid -->
+      <section aria-label="Kinematics readout" class="grid grid-cols-3 gap-gutter-sm">
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Range (R)</span>
+          <span id="val-range" data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-on-surface">39.7 m</span>
+        </div>
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Peak (H)</span>
+          <span id="val-peak" data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-primary">10.2 m</span>
+        </div>
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Flight (T)</span>
+          <span id="val-time" data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-tertiary">2.88 s</span>
+        </div>
+      </section>
+
+      <!-- Unit-Aware Parameter Controls -->
+      <section aria-labelledby="params-title" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between px-gutter-xs">
+          <h2 id="params-title" data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant">
+            Initial Conditions
+          </h2>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Air drag: Off</span>
+        </div>
+
+        <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant divide-y divide-light-outline-variant overflow-hidden">
+          <!-- Velocity Slider -->
+          <div class="px-gutter-lg py-gutter-md flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <label for="slider-v0" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                Launch Speed (v₀)
+              </label>
+              <span id="readout-v0" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-primary">20.0 m/s</span>
+            </div>
+            <input id="slider-v0" type="range" min="5" max="40" step="0.5" value="20" class="w-full h-2 rounded-full bg-light-surface-container cursor-pointer">
+          </div>
+
+          <!-- Angle Slider -->
+          <div class="px-gutter-lg py-gutter-md flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <label for="slider-angle" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                Launch Angle (θ)
+              </label>
+              <span id="readout-angle" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-primary">45.0°</span>
+            </div>
+            <input id="slider-angle" type="range" min="10" max="85" step="1" value="45" class="w-full h-2 rounded-full bg-light-surface-container cursor-pointer">
+          </div>
+
+          <!-- Gravity Presets -->
+          <div class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex flex-col">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Gravity (g)</span>
+              <span id="readout-g" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">9.81 m/s²</span>
+            </div>
+            <div class="inline-flex items-center gap-gutter-xs">
+              <button type="button" data-g="9.81" class="g-preset px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm">Earth</span>
+              </button>
+              <button type="button" data-g="1.62" class="g-preset px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant transition-colors duration-state-change">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm">Moon</span>
+              </button>
+              <button type="button" data-g="3.72" class="g-preset px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant transition-colors duration-state-change">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm">Mars</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Equations Card -->
+      <section aria-label="Governing equations" class="rounded-lg bg-light-surface-container-low border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">
+        <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant">Kinematics Model</span>
+        <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface">
+          y(t) = v₀·sin(θ)·t − ½·g·t²
+        </p>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('physics-canvas');
+      const ctx = canvas.getContext('2d');
+      const sliderV0 = document.getElementById('slider-v0');
+      const sliderAngle = document.getElementById('slider-angle');
+      const readoutV0 = document.getElementById('readout-v0');
+      const readoutAngle = document.getElementById('readout-angle');
+      const readoutG = document.getElementById('readout-g');
+      const valRange = document.getElementById('val-range');
+      const valPeak = document.getElementById('val-peak');
+      const valTime = document.getElementById('val-time');
+      const simTimePill = document.getElementById('sim-time-pill');
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      const playIcon = document.getElementById('play-icon');
+      const playLabel = document.getElementById('play-label');
+      const btnReset = document.getElementById('btn-reset-sim');
+      const tabSi = document.getElementById('tab-si');
+      const tabImp = document.getElementById('tab-imp');
+
+      let v0 = 20;
+      let angleDeg = 45;
+      let g = 9.81;
+      let isSI = true;
+      let simT = 0;
+      let running = false;
+      let rafId = null;
+      let lastTs = null;
+
+      function getKinematics() {
+        const rad = (angleDeg * Math.PI) / 180;
+        const vx = v0 * Math.cos(rad);
+        const vy = v0 * Math.sin(rad);
+        const totalT = (2 * vy) / g;
+        const maxH = (vy * vy) / (2 * g);
+        const range = vx * totalT;
+        return { vx, vy, totalT, maxH, range };
+      }
+
+      function formatLen(meters) {
+        return isSI ? `${meters.toFixed(1)} m` : `${(meters * 3.28084).toFixed(1)} ft`;
+      }
+
+      function formatSpeed(mps) {
+        return isSI ? `${mps.toFixed(1)} m/s` : `${(mps * 3.28084).toFixed(1)} ft/s`;
+      }
+
+      function updateReadouts() {
+        const k = getKinematics();
+        readoutV0.textContent = formatSpeed(v0);
+        readoutAngle.textContent = `${angleDeg.toFixed(1)}°`;
+        readoutG.textContent = isSI ? `${g.toFixed(2)} m/s²` : `${(g * 3.28084).toFixed(2)} ft/s²`;
+        valRange.textContent = formatLen(k.range);
+        valPeak.textContent = formatLen(k.maxH);
+        valTime.textContent = `${k.totalT.toFixed(2)} s`;
+        simTimePill.textContent = `t = ${simT.toFixed(2)} s`;
+      }
+
+      function draw() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const rect = canvas.getBoundingClientRect();
+        const w = rect.width || 358;
+        const h = rect.height || 224;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        const padL = 24;
+        const padR = 24;
+        const padT = 26;
+        const padB = 26;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        // Subtle grid
+        ctx.strokeStyle = '#DEE2F1';
+        ctx.lineWidth = 1;
+        for (let i = 1; i <= 5; i++) {
+          const x = padL + (plotW * i) / 5;
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, h - padB);
+          ctx.stroke();
+        }
+        for (let j = 1; j <= 3; j++) {
+          const y = padT + (plotH * j) / 4;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.stroke();
+        }
+
+        // Ground line
+        ctx.strokeStyle = '#727784';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(padL, h - padB);
+        ctx.lineTo(w - padR, h - padB);
+        ctx.stroke();
+
+        const k = getKinematics();
+        const maxWorldX = Math.max(k.range * 1.08, 40);
+        const maxWorldY = Math.max(k.maxH * 1.2, 15);
+        const scaleX = plotW / maxWorldX;
+        const scaleY = plotH / maxWorldY;
+        const scale = Math.min(scaleX, scaleY);
+
+        const toPx = (wx, wy) => ({
+          x: padL + wx * scale,
+          y: h - padB - wy * scale,
+        });
+
+        // Full predicted trajectory dashed
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#B9CFFD';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        const steps = 60;
+        for (let i = 0; i <= steps; i++) {
+          const t = (k.totalT * i) / steps;
+          const wx = k.vx * t;
+          const wy = k.vy * t - 0.5 * g * t * t;
+          const p = toPx(wx, Math.max(0, wy));
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Active travelled path
+        const activeT = Math.min(simT, k.totalT);
+        if (activeT > 0) {
+          ctx.strokeStyle = '#004E9F';
+          ctx.lineWidth = 2.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (let i = 0; i <= 40; i++) {
+            const t = (activeT * i) / 40;
+            const wx = k.vx * t;
+            const wy = k.vy * t - 0.5 * g * t * t;
+            const p = toPx(wx, Math.max(0, wy));
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+        }
+
+        // Projectile & velocity vector
+        const curX = k.vx * activeT;
+        const curY = Math.max(0, k.vy * activeT - 0.5 * g * activeT * activeT);
+        const curP = toPx(curX, curY);
+
+        const curVy = k.vy - g * activeT;
+        const vecLen = 22;
+        const mag = Math.hypot(k.vx, curVy) || 1;
+        const tipX = curP.x + (k.vx / mag) * vecLen;
+        const tipY = curP.y - (curVy / mag) * vecLen;
+
+        ctx.strokeStyle = '#883700';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(curP.x, curP.y);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#004E9F';
+        ctx.beginPath();
+        ctx.arc(curP.x, curP.y, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      function tick(ts) {
+        if (!running) return;
+        if (lastTs == null) lastTs = ts;
+        const dt = Math.min((ts - lastTs) / 1000, 0.05);
+        lastTs = ts;
+        const k = getKinematics();
+        simT += dt;
+        if (simT >= k.totalT) {
+          simT = k.totalT;
+          running = false;
+          playIcon.textContent = 'replay';
+          playLabel.textContent = 'Replay';
+        }
+        updateReadouts();
+        draw();
+        if (running) rafId = requestAnimationFrame(tick);
+      }
+
+      btnPlayPause.addEventListener('click', () => {
+        const k = getKinematics();
+        if (simT >= k.totalT) simT = 0;
+        running = !running;
+        if (running) {
+          lastTs = null;
+          playIcon.textContent = 'pause';
+          playLabel.textContent = 'Pause';
+          rafId = requestAnimationFrame(tick);
+        } else {
+          if (rafId) cancelAnimationFrame(rafId);
+          playIcon.textContent = 'play_arrow';
+          playLabel.textContent = 'Resume';
+        }
+      });
+
+      function resetSim() {
+        running = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        simT = 0;
+        lastTs = null;
+        playIcon.textContent = 'play_arrow';
+        playLabel.textContent = 'Launch';
+        updateReadouts();
+        draw();
+      }
+
+      btnReset.addEventListener('click', resetSim);
+
+      sliderV0.addEventListener('input', (e) => {
+        v0 = parseFloat(e.target.value);
+        resetSim();
+      });
+
+      sliderAngle.addEventListener('input', (e) => {
+        angleDeg = parseFloat(e.target.value);
+        resetSim();
+      });
+
+      document.querySelectorAll('.g-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          g = parseFloat(btn.dataset.g);
+          document.querySelectorAll('.g-preset').forEach((b) => {
+            b.className = 'g-preset px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant transition-colors duration-state-change';
+          });
+          btn.className = 'g-preset px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change';
+          resetSim();
+        });
+      });
+
+      function setUnitMode(si) {
+        isSI = si;
+        tabSi.setAttribute('aria-selected', si ? 'true' : 'false');
+        tabImp.setAttribute('aria-selected', si ? 'false' : 'true');
+        tabSi.className = si
+          ? 'px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change';
+        tabImp.className = !si
+          ? 'px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'px-gutter-md py-gutter-xs rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change';
+        updateReadouts();
+      }
+
+      tabSi.addEventListener('click', () => setUnitMode(true));
+      tabImp.addEventListener('click', () => setUnitMode(false));
+
+      window.addEventListener('resize', draw);
+      updateReadouts();
+      draw();
+    })();
+  </script>
+
+
+</body></html>

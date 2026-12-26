@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -246,7 +247,7 @@ fun GraphEditorKeypadScreen(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable { showSaveDialog = true }
+                                    .clickable(role = Role.Button) { showSaveDialog = true }
                                     .testTag("keypad_save_button"),
                             ) {
                                 Text(
@@ -407,7 +408,7 @@ fun GraphEditorKeypadScreen(
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(if (selected) colorScheme.primary else colorScheme.surface.copy(alpha = 0f))
-                                        .clickable { onStyle3DChange(st) }
+                                        .clickable(role = Role.Button) { onStyle3DChange(st) }
                                         .testTag("editor_3d_style_${st.name.lowercase()}")
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                     contentAlignment = Alignment.Center,
@@ -441,7 +442,7 @@ fun GraphEditorKeypadScreen(
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(if (selected) colorScheme.primary else colorScheme.surface.copy(alpha = 0f))
-                                .clickable { onDimModeChange(mode) }
+                                .clickable(role = Role.Button) { onDimModeChange(mode) }
                                 .testTag("editor_dim_${mode.label.lowercase()}")
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
@@ -509,7 +510,7 @@ fun GraphEditorKeypadScreen(
                                 .minimumInteractiveComponentSize()
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onLoad3DSample)
+                                .clickable(role = Role.Button, onClick = onLoad3DSample)
                                 .testTag("keypad_3d_sample_button"),
                         ) {
                             Text(
@@ -601,7 +602,7 @@ fun GraphEditorKeypadScreen(
                                         color = if (isSelected) colorScheme.primary else colorScheme.outlineVariant,
                                         shape = RoundedCornerShape(12.dp),
                                     )
-                                    .clickable { onSelectCurve(curve.id) },
+                                    .clickable(role = Role.Button) { onSelectCurve(curve.id) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 // Left numbered color badge
@@ -609,7 +610,7 @@ fun GraphEditorKeypadScreen(
                                     modifier = Modifier
                                         .width(36.dp)
                                         .background(if (isSelected) colorScheme.primary else extras.surfaceContainer)
-                                        .clickable { onToggleCurveVisibility(curve.id) }
+                                        .clickable(role = Role.Button) { onToggleCurveVisibility(curve.id) }
                                         .padding(vertical = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -717,7 +718,7 @@ fun GraphEditorKeypadScreen(
                                 .minimumInteractiveComponentSize()
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     insertAtCursor(fnToken)
                                     showFuncsBar = false
                                 },
@@ -957,7 +958,7 @@ private fun KeypadCell(
             .height(48.dp)
             .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -1001,7 +1002,7 @@ private fun KeypadIconCell(
                 RoundedCornerShape(8.dp),
             )
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     ) {
         Box(contentAlignment = Alignment.Center) {

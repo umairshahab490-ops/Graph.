@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -110,7 +111,7 @@ fun ProjectsScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable(onClick = onNewGraph)
+                            .clickable(role = Role.Button, onClick = onNewGraph)
                             .testTag("projects_new_graph_button"),
                     ) {
                         Row(
@@ -162,7 +163,7 @@ fun ProjectsScreen(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable { onSelectCategory(category) }
+                                .clickable(role = Role.Button) { onSelectCategory(category) }
                                 .testTag("projects_filter_${category.name.lowercase()}"),
                         ) {
                             Text(
@@ -263,7 +264,7 @@ private fun ProjectCard(
             .fillMaxWidth()
             .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onOpen)
+            .clickable(role = Role.Button, onClick = onOpen)
             .testTag("project_card_${project.id}"),
     ) {
         Column(

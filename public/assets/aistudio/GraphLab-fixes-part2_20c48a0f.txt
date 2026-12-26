@@ -1,0 +1,1684 @@
+GRAPH LAB FIXES - PART 2 OF 5: graph gestures, 3D view and bottom tabs
+
+INSTRUCTIONS FOR THE AI EDITOR
+Each section below is the complete new content of one file.
+For every section, replace the file at that path with exactly this content (create it if missing).
+Do not shorten, summarise, reformat or rewrite anything. Do not change files that are not listed.
+Keep the existing package names. If you cannot write a file, say which one.
+Apply parts 1 to 5 in order. A build may fail until parts 1 to 4 are all applied.
+
+FILES IN THIS PART (3)
+- app/src/main/java/com/example/ui/GraphLabApp.kt
+- app/src/main/java/com/example/ui/components/GraphCanvas.kt
+- app/src/main/java/com/example/ui/components/Surface3DCanvas.kt
+
+===== BEGIN FILE: app/src/main/java/com/example/ui/GraphLabApp.kt =====
+package com.example.ui
+
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.math.AppTab
+import com.example.math.ScannerTarget
+import com.example.math.SubRoute
+import com.example.ui.components.EquationScannerOverlay
+import com.example.ui.screens.CalculatorScreen
+import com.example.ui.screens.GraphEditorKeypadScreen
+import com.example.ui.screens.GraphStudioScreen
+import com.example.ui.screens.HomeLabScreen
+import com.example.ui.screens.InspectionDetailScreen
+import com.example.ui.screens.LearnScreen
+import com.example.ui.screens.PhysicsLabScreen
+import com.example.ui.screens.ProjectsScreen
+import com.example.ui.screens.UnifiedGraphStudioScreen
+import com.example.ui.theme.GraphLabThemeExtras
+import java.io.File
+
+@Composable
+fun GraphLabApp(
+    viewModel: GraphLabViewModel,
+    isDarkTheme: Boolean,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val projects by viewModel.savedProjects.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    LaunchedEffect(state.statusBanner) {
+        val message = state.statusBanner ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearBanner()
+    }
+
+    if (state.subRoute == SubRoute.NONE && state.activeTab != AppTab.LAB) {
+        BackHandler { viewModel.selectTab(AppTab.LAB) }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 840.dp
+        val colorScheme = MaterialTheme.colorScheme
+        val extras = GraphLabThemeExtras.colors
+
+        val mainContent: @Composable (Modifier) -> Unit = { contentMod ->
+            AnimatedContent(
+                targetState = state.activeTab to state.subRoute,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                modifier = contentMod,
+                label = "screen_transition",
+            ) { (tab, subRoute) ->
+                when (subRoute) {
+                    SubRoute.PHYSICS_LAB -> PhysicsLabScreen(
+                        numberFormatMode = state.numberFormatMode,
+                        onNumberFormatChange = viewModel::setNumberFormatMode,
+                        onBack = viewModel::navigateBack,
+                    )
+                    SubRoute.CALCULATOR -> CalculatorScreen(
+                        expression = state.calculatorExpression,
+                        angleMode = state.angleMode,
+                        numberFormatMode = state.numberFormatMode,
+                        lastAnswer = state.lastAnswer,
+                        history = state.calculatorHistory,
+                        onBack = viewModel::navigateBack,
+                        onToggleAngleMode = viewModel::toggleAngleMode,
+                        onNumberFormatChange = viewModel::setNumberFormatMode,
+                        onAppendToken = viewModel::appendCalculatorToken,
+                        onBackspace = viewModel::backspaceCalculator,
+                        onClear = viewModel::clearCalculator,
+                        onEvaluate = viewModel::evaluateCalculator,
+                        onSelectHistoryExpression = viewModel::updateCalculatorExpression,
+                        onPlotExpression = viewModel::plotCalculatorExpression,
+                    )
+                    SubRoute.LEARN -> LearnScreen(
+                        onBack = viewModel::navigateBack,
+                        onOpenLessonInStudio = viewModel::openLessonInStudio,
+                    )
+                    SubRoute.INSPECTION_DETAIL -> InspectionDetailScreen(
+                        curves = state.curves,
+                        selectedCurveId = state.selectedCurveId,
+                        viewport = state.viewport,
+                        angleMode = state.angleMode,
+                        numberFormatMode = state.numberFormatMode,
+                        traceX = state.traceX,
+                        paramA = state.paramA,
+                        paramB = state.paramB,
+                        onBack = viewModel::navigateBack,
+                        onToggleAngleMode = viewModel::toggleAngleMode,
+                        onNumberFormatChange = viewModel::setNumberFormatMode,
+                        onTraceXChange = viewModel::setTraceX,
+                    )
+                    SubRoute.GRAPH_EDITOR_KEYPAD -> GraphEditorKeypadScreen(
+                        curves = state.curves,
+                        viewport = state.viewport,
+                        angleMode = state.angleMode,
+                        numberFormatMode = state.numberFormatMode,
+                        showGrid = state.showGrid,
+                        traceEnabled = state.traceEnabled,
+                        traceX = state.traceX,
+                        selectedCurveId = state.selectedCurveId,
+                        paramA = state.paramA,
+                        paramB = state.paramB,
+                        canUndo = state.canUndo,
+                        canRedo = state.canRedo,
+                        dimMode = state.editorDimMode,
+                        style3D = state.editor3DStyle,
+                        azimuth3D = state.editorAzimuth,
+                        elevation3D = state.editorElevation,
+                        zoom3D = state.editorZoom3D,
+                        onBack = viewModel::navigateBack,
+                        onOpenProjects = { viewModel.selectTab(AppTab.PROJECTS) },
+                        onSaveProject = viewModel::saveCurrentProject,
+                        onOpenInspection = { viewModel.openSubRoute(SubRoute.INSPECTION_DETAIL) },
+                        onToggleAngleMode = viewModel::toggleAngleMode,
+                        onViewportChange = viewModel::updateViewport,
+                        onTraceXChange = viewModel::setTraceX,
+                        onClearTrace = viewModel::clearTrace,
+                        onZoomIn = { viewModel.zoomViewport(0.75) },
+                        onZoomOut = { viewModel.zoomViewport(1.333) },
+                        onResetView = viewModel::resetViewport,
+                        onSelectCurve = viewModel::selectCurve,
+                        onUpdateCurveExpression = viewModel::updateCurveExpression,
+                        onToggleCurveVisibility = viewModel::toggleCurveVisibility,
+                        onAddCurve = { viewModel.addCurve() },
+                        onRemoveCurve = viewModel::removeCurve,
+                        onUndo = viewModel::undoCurveEdit,
+                        onRedo = viewModel::redoCurveEdit,
+                        onDimModeChange = viewModel::setEditorDimMode,
+                        onStyle3DChange = viewModel::setEditor3DStyle,
+                        onOrbitChange3D = viewModel::setEditorOrbit,
+                        onZoomChange3D = viewModel::setEditorZoom3D,
+                        onLoad3DSample = viewModel::loadEditor3DSample,
+                        onResetCamera3D = viewModel::resetEditorCamera3D,
+                    )
+                    SubRoute.GRAPH_3D,
+                    SubRoute.UNIFIED_GRAPH_3D -> UnifiedGraphStudioScreen(
+                        expression = state.unifiedExpression,
+                        viewMode = state.unifiedViewMode,
+                        viewport2D = state.unifiedViewport2D,
+                        angleMode = state.angleMode,
+                        numberFormatMode = state.numberFormatMode,
+                        sliceY = state.unifiedSliceY,
+                        paramA = state.unifiedParamA,
+                        paramB = state.unifiedParamB,
+                        traceX = state.unifiedTraceX,
+                        azimuthDeg = state.unifiedAzimuth,
+                        elevationDeg = state.unifiedElevation,
+                        zoom3D = state.unifiedZoom3D,
+                        isWireframe = state.unifiedWireframe,
+                        onBack = viewModel::navigateBack,
+                        onViewModeChange = viewModel::setUnifiedViewMode,
+                        onExpressionChange = viewModel::updateUnifiedExpression,
+                        onNumberFormatChange = viewModel::setNumberFormatMode,
+                        onSliceYChange = viewModel::setUnifiedSliceY,
+                        onParamAChange = viewModel::setUnifiedParamA,
+                        onTraceXChange = viewModel::setUnifiedTraceX,
+                        onOrbitChange = viewModel::setUnifiedOrbit,
+                        onZoom3DChange = viewModel::setUnifiedZoom3D,
+                        onToggleWireframe = viewModel::toggleUnifiedWireframe,
+                        onResetAll = viewModel::resetUnifiedViews,
+                    )
+                    SubRoute.NONE -> when (tab) {
+                        AppTab.LAB -> HomeLabScreen(
+                            angleMode = state.angleMode,
+                            themeMode = state.themeMode,
+                            isDarkTheme = isDarkTheme,
+                            activeCurves = state.curves,
+                            savedProjectsCount = projects.size,
+                            onToggleAngleMode = viewModel::toggleAngleMode,
+                            onCycleThemeMode = { viewModel.cycleThemeMode(isDarkTheme) },
+                            onOpenStudio = { viewModel.selectTab(AppTab.GRAPH) },
+                            onOpenScanner = { viewModel.openScanner(ScannerTarget.HOME_TO_STUDIO) },
+                            onOpenPreset = viewModel::openPresetInStudio,
+                            onOpen3DStudio = { viewModel.openSubRoute(SubRoute.GRAPH_3D) },
+                            onOpenUnifiedStudio = { viewModel.openSubRoute(SubRoute.UNIFIED_GRAPH_3D) },
+                            onOpenPhysicsLab = { viewModel.openSubRoute(SubRoute.PHYSICS_LAB) },
+                            onOpenCalculator = { viewModel.openSubRoute(SubRoute.CALCULATOR) },
+                            onOpenLearn = { viewModel.openSubRoute(SubRoute.LEARN) },
+                            onOpenProjects = { viewModel.selectTab(AppTab.PROJECTS) },
+                        )
+                        AppTab.GRAPH -> GraphStudioScreen(
+                            curves = state.curves,
+                            viewport = state.viewport,
+                            angleMode = state.angleMode,
+                            numberFormatMode = state.numberFormatMode,
+                            themeMode = state.themeMode,
+                            isDarkTheme = isDarkTheme,
+                            showGrid = state.showGrid,
+                            traceEnabled = state.traceEnabled,
+                            traceX = state.traceX,
+                            selectedCurveId = state.selectedCurveId,
+                            paramA = state.paramA,
+                            paramB = state.paramB,
+                            paramAAnimating = state.paramAAnimating,
+                            paramBAnimating = state.paramBAnimating,
+                            analysisResult = state.analysisResult,
+                            isAnalyzing = state.isAnalyzing,
+                            exportJobState = state.exportJobState,
+                            onToggleAngleMode = viewModel::toggleAngleMode,
+                            onNumberFormatChange = viewModel::setNumberFormatMode,
+                            onCycleThemeMode = { viewModel.cycleThemeMode(isDarkTheme) },
+                            onToggleGrid = viewModel::toggleGrid,
+                            onToggleTrace = viewModel::toggleTrace,
+                            onClearTrace = viewModel::clearTrace,
+                            onViewportChange = viewModel::updateViewport,
+                            onZoomIn = { viewModel.zoomViewport(0.75) },
+                            onZoomOut = { viewModel.zoomViewport(1.333) },
+                            onResetView = viewModel::resetViewport,
+                            onTraceXChange = viewModel::setTraceX,
+                            onSelectCurve = viewModel::selectCurve,
+                            onUpdateCurveExpression = viewModel::updateCurveExpression,
+                            onToggleCurveVisibility = viewModel::toggleCurveVisibility,
+                            onCycleCurveColor = viewModel::cycleCurveColor,
+                            onAddCurve = { viewModel.addCurve() },
+                            onRemoveCurve = viewModel::removeCurve,
+                            onAppendToken = viewModel::appendTokenToSelectedCurve,
+                            onParamAChange = viewModel::setParamA,
+                            onParamBChange = viewModel::setParamB,
+                            onToggleParamAAnimation = viewModel::toggleParamAAnimation,
+                            onToggleParamBAnimation = viewModel::toggleParamBAnimation,
+                            onOpenInspection = { viewModel.openSubRoute(SubRoute.INSPECTION_DETAIL) },
+                            onOpenKeypad = { viewModel.openSubRoute(SubRoute.GRAPH_EDITOR_KEYPAD) },
+                            onOpenScanner = { viewModel.openScanner(ScannerTarget.ACTIVE_STUDIO_CURVE) },
+                            onSaveProject = viewModel::saveCurrentProject,
+                            onAnalyzeCurve = viewModel::analyzeSelectedCurve,
+                            onStartExport = { format ->
+                                viewModel.startBackgroundExport(format, isDarkTheme)
+                            },
+                            onShareExportedFile = { filePath, mimeType ->
+                                val file = File(filePath)
+                                if (file.exists()) {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        file,
+                                    )
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = mimeType
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(shareIntent, "Share Graph Export")
+                                    )
+                                }
+                            },
+                            onDismissExport = viewModel::dismissExportResult,
+                        )
+                        AppTab.PROJECTS -> ProjectsScreen(
+                            projects = projects,
+                            selectedCategory = state.selectedProjectCategory,
+                            onSelectCategory = viewModel::selectProjectCategory,
+                            onOpenProject = viewModel::openProject,
+                            onDuplicateProject = viewModel::duplicateProject,
+                            onDeleteProject = viewModel::deleteProject,
+                            onNewGraph = viewModel::startNewGraph,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (useRail) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colorScheme.background)
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+            ) {
+                NavigationRail(
+                    containerColor = extras.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxHeight(),
+                ) {
+                    AppTab.entries.forEach { tab ->
+                        val selected = state.activeTab == tab && state.subRoute == SubRoute.NONE
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { viewModel.selectTab(tab) },
+                            icon = {
+                                Icon(
+                                    imageVector = tabIcon(tab, selected),
+                                    contentDescription = tab.label,
+                                )
+                            },
+                            label = { Text(tabLabel(tab)) },
+                            modifier = Modifier.testTag("nav_rail_${tab.name.lowercase()}"),
+                        )
+                    }
+                }
+                VerticalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+                Scaffold(
+                    containerColor = colorScheme.background,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    modifier = Modifier.weight(1f),
+                ) { innerPadding ->
+                    mainContent(Modifier.fillMaxSize().padding(innerPadding))
+                }
+            }
+        } else {
+            Scaffold(
+                containerColor = colorScheme.background,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                contentWindowInsets = WindowInsets.safeDrawing,
+                bottomBar = {
+                    if (state.subRoute == SubRoute.NONE) {
+                        GraphLabBottomTabBar(
+                            activeTab = state.activeTab,
+                            isSubRouteOpen = false,
+                            onSelectTab = viewModel::selectTab,
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                mainContent(Modifier.fillMaxSize().padding(innerPadding))
+            }
+        }
+
+        AnimatedVisibility(
+            visible = state.scanner.isOpen,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            EquationScannerOverlay(
+                scannerState = state.scanner,
+                onClose = viewModel::closeScanner,
+                onToggleFlash = viewModel::toggleScannerFlash,
+                onRetake = viewModel::retakeScan,
+                onLiveHintChange = viewModel::setScannerLiveHint,
+                onScanSample = viewModel::scanFromSample,
+                onCaptureBitmap = viewModel::scanFromBitmap,
+                onPickPhotoUri = viewModel::scanFromUri,
+                onSelectCandidate = viewModel::selectScannedCandidate,
+                onUpdateEditedExpression = viewModel::updateScannedExpression,
+                onApplyEquation = viewModel::applyScannedEquation,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GraphLabBottomTabBar(
+    activeTab: AppTab,
+    isSubRouteOpen: Boolean,
+    onSelectTab: (AppTab) -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extras = GraphLabThemeExtras.colors
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(extras.surfaceContainerLowest)
+            .navigationBarsPadding(),
+    ) {
+        HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppTab.entries.forEach { tab ->
+                val selected = activeTab == tab && !isSubRouteOpen
+                val tint = if (selected) colorScheme.primary else colorScheme.onSurfaceVariant
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelectTab(tab) })
+                        .testTag("bottom_tab_${tab.name.lowercase()}")
+                        .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = tabIcon(tab, selected),
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            text = tabLabel(tab),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tint,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun tabIcon(tab: AppTab, selected: Boolean) = when (tab) {
+    AppTab.LAB -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+    AppTab.GRAPH -> if (selected) Icons.Filled.ShowChart else Icons.Outlined.ShowChart
+    AppTab.PROJECTS -> if (selected) Icons.Filled.Folder else Icons.Outlined.Folder
+}
+
+@Composable
+private fun tabLabel(tab: AppTab): String = when (tab) {
+    AppTab.LAB -> stringResource(R.string.tab_lab)
+    AppTab.GRAPH -> stringResource(R.string.tab_graph)
+    AppTab.PROJECTS -> stringResource(R.string.tab_projects)
+}
+===== END FILE: app/src/main/java/com/example/ui/GraphLabApp.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/ui/components/GraphCanvas.kt =====
+package com.example.ui.components
+
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.focusable
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.math.AngleMode
+import com.example.math.CompiledExpression
+import com.example.math.ExpressionEngine
+import com.example.math.GraphViewport
+import com.example.math.InequalityOp
+import com.example.math.NumberFormatMode
+import com.example.math.ParsedRelation
+import com.example.math.PlotCurve
+import com.example.math.RelationParseResult
+import com.example.ui.theme.GraphLabThemeExtras
+import com.example.ui.theme.MonoSmallStyle
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
+
+private fun computeNiceStep(span: Double, targetLines: Int = 6): Double {
+    if (!span.isFinite() || span <= 0.0) return 1.0
+    val rawStep = span / targetLines
+    val magnitude = 10.0.pow(floor(log10(rawStep)))
+    val normalized = rawStep / magnitude
+    val nice = when {
+        normalized <= 1.5 -> 1.0
+        normalized <= 3.0 -> 2.0
+        normalized <= 7.0 -> 5.0
+        else -> 10.0
+    }
+    return nice * magnitude
+}
+
+private fun DrawScope.drawYOfXPath(
+    compiled: CompiledExpression,
+    viewport: GraphViewport,
+    angleMode: AngleMode,
+    color: Color,
+    strokeWidthPx: Float,
+    sampleStepPx: Float = 2f,
+    paramA: Double = 1.0,
+    paramB: Double = 1.0,
+) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+
+    val path = Path()
+    var hasPrev = false
+    var prevPy = 0f
+
+    var px = 0f
+    while (px <= w + sampleStepPx) {
+        val clampedPx = px.coerceAtMost(w)
+        val x = viewport.xMin + (clampedPx / w) * viewport.xSpan
+        val y = compiled.evaluate(x, angleMode, 0.0, paramA, paramB, y = 0.0)
+        if (y.isFinite()) {
+            val py = ((viewport.yMax - y) / viewport.ySpan * h).toFloat()
+            val jumpTooLarge = hasPrev && abs(py - prevPy) > h * 0.9f
+            if (!hasPrev || jumpTooLarge) {
+                path.moveTo(clampedPx, py.coerceIn(-h * 2f, h * 3f))
+            } else {
+                path.lineTo(clampedPx, py.coerceIn(-h * 2f, h * 3f))
+            }
+            prevPy = py
+            hasPrev = true
+        } else {
+            hasPrev = false
+        }
+        px += sampleStepPx
+    }
+
+    drawPath(
+        path = path,
+        color = color,
+        style = Stroke(
+            width = strokeWidthPx,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
+}
+
+private fun DrawScope.drawXOfYPath(
+    compiled: CompiledExpression,
+    viewport: GraphViewport,
+    angleMode: AngleMode,
+    color: Color,
+    strokeWidthPx: Float,
+    sampleStepPx: Float = 2f,
+    paramA: Double = 1.0,
+    paramB: Double = 1.0,
+) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+
+    val path = Path()
+    var hasPrev = false
+    var prevPx = 0f
+
+    var py = 0f
+    while (py <= h + sampleStepPx) {
+        val clampedPy = py.coerceAtMost(h)
+        val y = viewport.yMax - (clampedPy / h) * viewport.ySpan
+        val x = compiled.evaluate(0.0, angleMode, 0.0, paramA, paramB, y = y)
+        if (x.isFinite()) {
+            val px = ((x - viewport.xMin) / viewport.xSpan * w).toFloat()
+            val jumpTooLarge = hasPrev && abs(px - prevPx) > w * 0.9f
+            if (!hasPrev || jumpTooLarge) {
+                path.moveTo(px.coerceIn(-w * 2f, w * 3f), clampedPy)
+            } else {
+                path.lineTo(px.coerceIn(-w * 2f, w * 3f), clampedPy)
+            }
+            prevPx = px
+            hasPrev = true
+        } else {
+            hasPrev = false
+        }
+        py += sampleStepPx
+    }
+
+    drawPath(
+        path = path,
+        color = color,
+        style = Stroke(
+            width = strokeWidthPx,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
+}
+
+private fun DrawScope.drawImplicitOrInequality(
+    diffExpr: CompiledExpression,
+    inequalityOp: InequalityOp?,
+    viewport: GraphViewport,
+    angleMode: AngleMode,
+    color: Color,
+    strokeWidthPx: Float,
+    paramA: Double,
+    paramB: Double,
+    cols: Int = 78,
+    rows: Int = 58,
+) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+
+    val cellW = w / cols
+    val cellH = h / rows
+    val values = Array(cols + 1) { DoubleArray(rows + 1) }
+
+    for (i in 0..cols) {
+        val x = viewport.xMin + (i.toDouble() / cols) * viewport.xSpan
+        for (j in 0..rows) {
+            val y = viewport.yMax - (j.toDouble() / rows) * viewport.ySpan
+            values[i][j] = diffExpr.evaluate(x, angleMode, 0.0, paramA, paramB, y = y)
+        }
+    }
+
+    if (inequalityOp != null) {
+        val fillColor = color.copy(alpha = 0.14f)
+        val cellSize = androidx.compose.ui.geometry.Size(cellW + 0.8f, cellH + 0.8f)
+        for (i in 0 until cols) {
+            for (j in 0 until rows) {
+                val center = values[i][j] + values[i + 1][j] + values[i][j + 1] + values[i + 1][j + 1]
+                if (!center.isFinite()) continue
+                val d = center * 0.25
+                val satisfied = when (inequalityOp) {
+                    InequalityOp.LT, InequalityOp.LE -> d <= 0.0
+                    InequalityOp.GT, InequalityOp.GE -> d >= 0.0
+                }
+                if (satisfied) {
+                    drawRect(
+                        color = fillColor,
+                        topLeft = Offset(i * cellW, j * cellH),
+                        size = cellSize,
+                    )
+                }
+            }
+        }
+    }
+
+    val contourPath = Path()
+    fun edgePoint(x0: Float, y0: Float, v0: Double, x1: Float, y1: Float, v1: Double): Offset {
+        val denom = v0 - v1
+        val t = if (abs(denom) < 1e-12) 0.5 else (v0 / denom).coerceIn(0.0, 1.0)
+        return Offset(
+            x = x0 + (x1 - x0) * t.toFloat(),
+            y = y0 + (y1 - y0) * t.toFloat(),
+        )
+    }
+
+    for (i in 0 until cols) {
+        val px0 = i * cellW
+        val px1 = (i + 1) * cellW
+        for (j in 0 until rows) {
+            val py0 = j * cellH
+            val py1 = (j + 1) * cellH
+            val v00 = values[i][j]
+            val v10 = values[i + 1][j]
+            val v11 = values[i + 1][j + 1]
+            val v01 = values[i][j + 1]
+            if (!v00.isFinite() || !v10.isFinite() || !v11.isFinite() || !v01.isFinite()) continue
+
+            val crossings = ArrayList<Offset>(4)
+            if ((v00 <= 0.0) != (v10 <= 0.0)) crossings.add(edgePoint(px0, py0, v00, px1, py0, v10))
+            if ((v10 <= 0.0) != (v11 <= 0.0)) crossings.add(edgePoint(px1, py0, v10, px1, py1, v11))
+            if ((v11 <= 0.0) != (v01 <= 0.0)) crossings.add(edgePoint(px1, py1, v11, px0, py1, v01))
+            if ((v01 <= 0.0) != (v00 <= 0.0)) crossings.add(edgePoint(px0, py1, v01, px0, py0, v00))
+
+            if (crossings.size >= 2) {
+                contourPath.moveTo(crossings[0].x, crossings[0].y)
+                contourPath.lineTo(crossings[1].x, crossings[1].y)
+                if (crossings.size == 4) {
+                    contourPath.moveTo(crossings[2].x, crossings[2].y)
+                    contourPath.lineTo(crossings[3].x, crossings[3].y)
+                }
+            }
+        }
+    }
+
+    val isStrict = inequalityOp == InequalityOp.LT || inequalityOp == InequalityOp.GT
+    drawPath(
+        path = contourPath,
+        color = color,
+        style = Stroke(
+            width = strokeWidthPx,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = if (isStrict) PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f) else null,
+        ),
+    )
+}
+
+private fun DrawScope.drawRelation(
+    relation: ParsedRelation,
+    viewport: GraphViewport,
+    angleMode: AngleMode,
+    color: Color,
+    strokeWidthPx: Float,
+    paramA: Double,
+    paramB: Double,
+    isMini: Boolean = false,
+) {
+    when (relation) {
+        is ParsedRelation.YOfX -> drawYOfXPath(
+            compiled = relation.expression,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+        )
+        is ParsedRelation.ZOfXY -> drawYOfXPath(
+            compiled = relation.expression,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+        )
+        is ParsedRelation.XOfY -> drawXOfYPath(
+            compiled = relation.expression,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+        )
+        is ParsedRelation.Implicit -> drawImplicitOrInequality(
+            diffExpr = relation.diffExpression,
+            inequalityOp = null,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+            cols = if (isMini) 42 else 78,
+            rows = if (isMini) 28 else 58,
+        )
+        is ParsedRelation.Inequality -> drawImplicitOrInequality(
+            diffExpr = relation.diffExpression,
+            inequalityOp = relation.op,
+            viewport = viewport,
+            angleMode = angleMode,
+            color = color,
+            strokeWidthPx = strokeWidthPx,
+            paramA = paramA,
+            paramB = paramB,
+            cols = if (isMini) 42 else 78,
+            rows = if (isMini) 28 else 58,
+        )
+    }
+}
+
+@Composable
+fun MiniGraphPreview(
+    curves: List<Pair<String, Int>>,
+    viewport: GraphViewport = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 12.566, ySpan = 2.94),
+    angleMode: AngleMode = AngleMode.RAD,
+    modifier: Modifier = Modifier,
+    strokeWidth: Dp = 2.5.dp,
+    paramA: Double = 1.0,
+    paramB: Double = 1.0,
+) {
+    val extras = GraphLabThemeExtras.colors
+    val compiledCurves = remember(curves) {
+        curves.mapNotNull { (expr, colorIdx) ->
+            when (val res = ExpressionEngine.parseRelation(expr)) {
+                is RelationParseResult.Success -> res.relation to colorIdx
+                is RelationParseResult.Error -> null
+            }
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        // Subtle gridlines matching Stitch HTML (6 cols x 4 rows)
+        val gridStroke = 1.dp.toPx()
+        for (i in 1 until 6) {
+            val gx = w * (i / 6f)
+            drawLine(extras.gridLine, Offset(gx, 0f), Offset(gx, h), strokeWidth = gridStroke)
+        }
+        for (j in 1 until 4) {
+            val gy = h * (j / 4f)
+            drawLine(extras.gridLine, Offset(0f, gy), Offset(w, gy), strokeWidth = gridStroke)
+        }
+
+        // Hairline axes
+        val axisStroke = 1.25.dp.toPx()
+        val yAxisPx = (((0.0 - viewport.xMin) / viewport.xSpan) * w).toFloat()
+        val xAxisPx = (((viewport.yMax - 0.0) / viewport.ySpan) * h).toFloat()
+        if (xAxisPx in 0f..h) {
+            drawLine(extras.axisLine, Offset(0f, xAxisPx), Offset(w, xAxisPx), strokeWidth = axisStroke)
+        }
+        if (yAxisPx in 0f..w) {
+            drawLine(extras.axisLine, Offset(yAxisPx, 0f), Offset(yAxisPx, h), strokeWidth = axisStroke)
+        }
+
+        // Smooth plotted curves
+        val pxStroke = strokeWidth.toPx()
+        compiledCurves.forEach { (relation, colorIdx) ->
+            val curveColor = extras.plotPalette[colorIdx.mod(extras.plotPalette.size)]
+            drawRelation(relation, viewport, angleMode, curveColor, pxStroke, paramA = paramA, paramB = paramB, isMini = true)
+        }
+    }
+}
+
+@Composable
+fun InteractiveGraphCanvas(
+    curves: List<PlotCurve>,
+    viewport: GraphViewport,
+    angleMode: AngleMode,
+    showGrid: Boolean,
+    traceEnabled: Boolean,
+    traceX: Double,
+    selectedCurveId: String,
+    onViewportChange: (GraphViewport) -> Unit,
+    onTraceXChange: (Double) -> Unit,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onResetView: () -> Unit,
+    modifier: Modifier = Modifier,
+    paramA: Double = 1.0,
+    paramB: Double = 1.0,
+    numberFormatMode: NumberFormatMode = NumberFormatMode.DEC,
+    onOpenInspection: (() -> Unit)? = null,
+    onClearTrace: (() -> Unit)? = null,
+) {
+    val extras = GraphLabThemeExtras.colors
+    val colorScheme = MaterialTheme.colorScheme
+
+    val relationMap = remember(curves) {
+        curves.associate { curve ->
+            val result = ExpressionEngine.parseRelation(curve.expression)
+            curve.id to (result as? RelationParseResult.Success)?.relation
+        }
+    }
+
+    val tickTextColor = colorScheme.onSurfaceVariant.toArgb()
+    val tickTextSize = with(LocalDensity.current) { 11.sp.toPx() }
+    val tickPaint = remember(tickTextColor, tickTextSize) {
+        Paint().apply {
+            isAntiAlias = true
+            color = tickTextColor
+            textSize = tickTextSize
+            typeface = Typeface.MONOSPACE
+        }
+    }
+
+    val selectedCurve = curves.firstOrNull { it.id == selectedCurveId } ?: curves.firstOrNull()
+    val selectedRelation = selectedCurve?.let { relationMap[it.id] }
+    val selectedYOfX = when (selectedRelation) {
+        is ParsedRelation.YOfX -> selectedRelation.expression
+        is ParsedRelation.ZOfXY -> selectedRelation.expression
+        else -> null
+    }
+    val traceY = remember(selectedYOfX, traceX, angleMode, paramA, paramB) {
+        selectedYOfX?.evaluate(traceX, angleMode, 0.0, paramA, paramB, y = 0.0) ?: Double.NaN
+    }
+    val traceSlope = remember(selectedYOfX, traceX, angleMode, paramA, paramB) {
+        selectedYOfX?.derivativeAt(traceX, angleMode, paramA, paramB, y = 0.0) ?: Double.NaN
+    }
+
+    val latestViewport by rememberUpdatedState(viewport)
+    val latestTraceX by rememberUpdatedState(traceX)
+    val latestOnViewportChange by rememberUpdatedState(onViewportChange)
+    val latestOnTraceXChange by rememberUpdatedState(onTraceXChange)
+    val moveTrace = { direction: Int ->
+        val v = latestViewport
+        latestOnTraceXChange((latestTraceX + direction * v.xSpan / 50.0).coerceIn(v.xMin, v.xMax))
+    }
+    val graphDescription = buildString {
+        append("Graph. ")
+        val visible = curves.filter { it.isVisible && it.expression.isNotBlank() }
+        if (visible.isEmpty()) append("No visible curves. ")
+        visible.forEach { append("${it.label} = ${it.expression}. ") }
+        val f = { v: Double -> ExpressionEngine.formatNumber(v, 2) }
+        append("x from ${f(viewport.xMin)} to ${f(viewport.xMax)}, y from ${f(viewport.yMin)} to ${f(viewport.yMax)}.")
+        if (traceEnabled && traceY.isFinite()) append(" Trace at x ${f(traceX)}, y ${f(traceY)}.")
+    }
+    val traceLeftLabel = "Move trace left"
+    val traceRightLabel = "Move trace right"
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(extras.surfaceContainerLow)
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("graph_studio_canvas")
+                .focusable()
+                .onKeyEvent { event ->
+                    if (!traceEnabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    when (event.key) {
+                        Key.DirectionLeft -> { moveTrace(-1); true }
+                        Key.DirectionRight -> { moveTrace(1); true }
+                        else -> false
+                    }
+                }
+                .semantics {
+                    contentDescription = graphDescription
+                    if (traceEnabled) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(traceLeftLabel) { moveTrace(-1); true },
+                            CustomAccessibilityAction(traceRightLabel) { moveTrace(1); true },
+                        )
+                    }
+                }
+                // Not keyed on the viewport: that would restart the detector in mid-gesture.
+                .pointerInput(traceEnabled) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var view = latestViewport
+                        var travel = Offset.Zero
+                        var active = false
+                        var multiTouch = false
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.size >= 2) {
+                                // Two fingers always zoom and pan, with trace on or off.
+                                multiTouch = true
+                                view = view.transformed(event.calculatePan(), event.calculateZoom(), size.width, size.height)
+                                latestOnViewportChange(view)
+                                event.changes.forEach { it.consume() }
+                            } else if (pressed.size == 1 && !multiTouch) {
+                                val change = pressed.first()
+                                if (change.isConsumed) break
+                                val delta = change.positionChange()
+                                travel += delta
+                                if (!active && travel.getDistance() > viewConfiguration.touchSlop) {
+                                    // With trace on, leave vertical swipes to the surrounding scroll container.
+                                    active = !traceEnabled || abs(travel.x) > abs(travel.y)
+                                }
+                                if (active) {
+                                    if (traceEnabled) {
+                                        val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                        latestOnTraceXChange(view.xMin + frac * view.xSpan)
+                                    } else {
+                                        view = view.transformed(delta, 1f, size.width, size.height)
+                                        latestOnViewportChange(view)
+                                    }
+                                    change.consume()
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(traceEnabled) {
+                    detectTapGestures { offset ->
+                        if (traceEnabled) {
+                            val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            latestOnTraceXChange(latestViewport.xMin + frac * latestViewport.xSpan)
+                        }
+                    }
+                },
+        ) {
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@Canvas
+
+            val xStep = computeNiceStep(viewport.xSpan, 6)
+            val yStep = computeNiceStep(viewport.ySpan, 5)
+
+            if (showGrid) {
+                val gridStroke = 1.dp.toPx()
+                val startX = ceil(viewport.xMin / xStep) * xStep
+                var gxVal = startX
+                while (gxVal <= viewport.xMax) {
+                    val px = ((gxVal - viewport.xMin) / viewport.xSpan * w).toFloat()
+                    drawLine(extras.gridLine, Offset(px, 0f), Offset(px, h), strokeWidth = gridStroke)
+                    gxVal += xStep
+                }
+                val startY = ceil(viewport.yMin / yStep) * yStep
+                var gyVal = startY
+                while (gyVal <= viewport.yMax) {
+                    val py = ((viewport.yMax - gyVal) / viewport.ySpan * h).toFloat()
+                    drawLine(extras.gridLine, Offset(0f, py), Offset(w, py), strokeWidth = gridStroke)
+                    gyVal += yStep
+                }
+            }
+
+            // Principal coordinate axes
+            val yAxisPx = (((0.0 - viewport.xMin) / viewport.xSpan) * w).toFloat()
+            val xAxisPx = (((viewport.yMax - 0.0) / viewport.ySpan) * h).toFloat()
+            val axisStroke = 1.4.dp.toPx()
+            if (xAxisPx in 0f..h) {
+                drawLine(extras.axisLine, Offset(0f, xAxisPx), Offset(w, xAxisPx), strokeWidth = axisStroke)
+            }
+            if (yAxisPx in 0f..w) {
+                drawLine(extras.axisLine, Offset(yAxisPx, 0f), Offset(yAxisPx, h), strokeWidth = axisStroke)
+            }
+
+            // Axis tick labels
+            val clampedXLabelY = (xAxisPx + 30f).coerceIn(32f, h - 14f)
+            val startXLabel = ceil(viewport.xMin / xStep) * xStep
+            var lx = startXLabel
+            while (lx <= viewport.xMax) {
+                if (abs(lx) > xStep * 0.01) {
+                    val px = ((lx - viewport.xMin) / viewport.xSpan * w).toFloat()
+                    if (px in 24f..(w - 24f)) {
+                        drawContext.canvas.nativeCanvas.drawText(
+                            ExpressionEngine.formatNumber(lx, 2),
+                            px - 14f,
+                            clampedXLabelY,
+                            tickPaint,
+                        )
+                    }
+                }
+                lx += xStep
+            }
+
+            val clampedYLabelX = (yAxisPx + 10f).coerceIn(12f, w - 72f)
+            val startYLabel = ceil(viewport.yMin / yStep) * yStep
+            var ly = startYLabel
+            while (ly <= viewport.yMax) {
+                if (abs(ly) > yStep * 0.01) {
+                    val py = ((viewport.yMax - ly) / viewport.ySpan * h).toFloat()
+                    if (py in 28f..(h - 24f)) {
+                        drawContext.canvas.nativeCanvas.drawText(
+                            ExpressionEngine.formatNumber(ly, 2),
+                            clampedYLabelX,
+                            py + 8f,
+                            tickPaint,
+                        )
+                    }
+                }
+                ly += yStep
+            }
+
+            // Curves
+            curves.forEach { curve ->
+                if (!curve.isVisible) return@forEach
+                val relation = relationMap[curve.id] ?: return@forEach
+                val isSelected = curve.id == selectedCurve?.id
+                val color = extras.plotPalette[curve.colorIndex.mod(extras.plotPalette.size)]
+                val strokePx = if (isSelected) 3.dp.toPx() else 2.2.dp.toPx()
+                drawRelation(relation, viewport, angleMode, color, strokePx, paramA = paramA, paramB = paramB, isMini = false)
+            }
+
+            // Live trace crosshair
+            if (traceEnabled && traceX in viewport.xMin..viewport.xMax) {
+                val txPx = ((traceX - viewport.xMin) / viewport.xSpan * w).toFloat()
+                drawLine(
+                    color = colorScheme.tertiary.copy(alpha = 0.7f),
+                    start = Offset(txPx, 0f),
+                    end = Offset(txPx, h),
+                    strokeWidth = 1.4.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                )
+                curves.forEach { curve ->
+                    if (!curve.isVisible) return@forEach
+                    val rel = relationMap[curve.id] ?: return@forEach
+                    val evalExpr = when (rel) {
+                        is ParsedRelation.YOfX -> rel.expression
+                        is ParsedRelation.ZOfXY -> rel.expression
+                        else -> null
+                    } ?: return@forEach
+                    val yVal = evalExpr.evaluate(traceX, angleMode, 0.0, paramA, paramB, y = 0.0)
+                    if (yVal.isFinite()) {
+                        val py = ((viewport.yMax - yVal) / viewport.ySpan * h).toFloat()
+                        if (py in -12f..(h + 12f)) {
+                            val dotColor = extras.plotPalette[curve.colorIndex.mod(extras.plotPalette.size)]
+                            drawCircle(color = extras.surfaceContainerLowest, radius = 7.dp.toPx(), center = Offset(txPx, py))
+                            drawCircle(color = dotColor, radius = 4.5.dp.toPx(), center = Offset(txPx, py))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Top floating coordinate trace pill (tappable to open Inspection Detail, with Clear button)
+        if (traceEnabled && selectedCurve != null) {
+            val dotColor = extras.plotPalette[selectedCurve.colorIndex.mod(extras.plotPalette.size)]
+            val traceXStr = ExpressionEngine.formatValue(
+                value = traceX,
+                formatMode = numberFormatMode,
+                decimals = 4,
+                allowPi = true,
+                angleMode = angleMode,
+            )
+            val traceYStr = ExpressionEngine.formatValue(
+                value = traceY,
+                formatMode = numberFormatMode,
+                decimals = 4,
+            )
+            val slopeStr = ExpressionEngine.formatValue(
+                value = traceSlope,
+                formatMode = numberFormatMode,
+                decimals = 2,
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = extras.surfaceContainerLowest.copy(alpha = 0.95f),
+                tonalElevation = 1.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .then(
+                                if (onOpenInspection != null) Modifier.clickable(role = Role.Button, onClick = onOpenInspection)
+                                else Modifier
+                            )
+                            .testTag("graph_trace_inspect_pill")
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Text(
+                            text = if (selectedYOfX != null) "x = $traceXStr · y = $traceYStr" else selectedCurve.expression,
+                            style = MonoSmallStyle,
+                            color = colorScheme.onSurface,
+                        )
+                        if (selectedYOfX != null && traceSlope.isFinite()) {
+                            Text(
+                                text = "m=$slopeStr",
+                                style = MonoSmallStyle,
+                                color = colorScheme.primary,
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (onOpenInspection != null) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colorScheme.primaryContainer.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(role = Role.Button, onClick = onOpenInspection)
+                                    .testTag("graph_trace_inspect_chip"),
+                            ) {
+                                Text(
+                                    text = "Inspect",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        if (onClearTrace != null) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = extras.surfaceContainer,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(role = Role.Button, onClick = onClearTrace)
+                                    .testTag("graph_trace_clear_button"),
+                            ) {
+                                Text(
+                                    text = "Clear",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Mode indicator hint bottom-left
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = extras.surfaceContainerLowest.copy(alpha = 0.88f),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp)
+                .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(999.dp)),
+        ) {
+            Text(
+                text = if (traceEnabled) "Drag to trace · $angleMode" else "Pinch/drag to pan · $angleMode",
+                style = MonoSmallStyle,
+                color = colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+
+        // Zoom & Reset Controls bottom-right (accessible 48.dp touch targets)
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = extras.surfaceContainerLowest.copy(alpha = 0.92f),
+                modifier = Modifier.border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        onClick = onZoomIn,
+                        modifier = Modifier.testTag("graph_zoom_in_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Zoom in",
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onZoomOut,
+                        modifier = Modifier.testTag("graph_zoom_out_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = "Zoom out",
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onResetView,
+                        modifier = Modifier.testTag("graph_reset_view_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CenterFocusStrong,
+                            contentDescription = stringResource(R.string.cd_reset_view),
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun GraphViewport.transformed(pan: Offset, zoom: Float, width: Int, height: Int): GraphViewport {
+    val newXSpan = (xSpan / zoom).coerceIn(0.4, 1000.0)
+    val newYSpan = (ySpan / zoom).coerceIn(0.4, 1000.0)
+    return GraphViewport(
+        centerX = centerX - (pan.x / width.toFloat()) * newXSpan,
+        centerY = centerY + (pan.y / height.toFloat()) * newYSpan,
+        xSpan = newXSpan,
+        ySpan = newYSpan,
+    )
+}
+===== END FILE: app/src/main/java/com/example/ui/components/GraphCanvas.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/ui/components/Surface3DCanvas.kt =====
+package com.example.ui.components
+
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import com.example.math.Render3DStyle
+import com.example.ui.theme.GraphLabThemeExtras
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private data class Projected3DPoint(
+    val x: Float,
+    val y: Float,
+    val depth: Float,
+)
+
+private data class SurfaceQuad(
+    val p0: Projected3DPoint,
+    val p1: Projected3DPoint,
+    val p2: Projected3DPoint,
+    val p3: Projected3DPoint,
+    val depth: Float,
+    val t: Float,
+)
+
+@Composable
+fun Surface3DCanvas(
+    evalZ: (Double, Double) -> Double,
+    azimuthDeg: Float,
+    elevationDeg: Float,
+    zoom: Float,
+    renderStyle: Render3DStyle,
+    onOrbitChange: (azimuthDeg: Float, elevationDeg: Float) -> Unit,
+    modifier: Modifier = Modifier,
+    onZoomChange: ((Float) -> Unit)? = null,
+    sliceY: Double? = null,
+    domainRadius: Double = 3.2,
+    gridResolution: Int = 18,
+    normalizeHeight: Boolean = true,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extras = GraphLabThemeExtras.colors
+    val axisLabelColor = colorScheme.onSurfaceVariant.toArgb()
+    val axisLabelPaint = remember(axisLabelColor) {
+        Paint().apply {
+            isAntiAlias = true
+            color = axisLabelColor
+            textSize = 24f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+    }
+
+    val latestAzimuth by rememberUpdatedState(azimuthDeg)
+    val latestElevation by rememberUpdatedState(elevationDeg)
+    val latestZoom by rememberUpdatedState(zoom)
+    val latestOnOrbitChange by rememberUpdatedState(onOrbitChange)
+    val latestOnZoomChange by rememberUpdatedState(onZoomChange)
+
+    val gestureModifier = if (onZoomChange != null) {
+        Modifier.pointerInput(Unit) {
+            detectTransformGestures { _, pan, zoomFactor, _ ->
+                if (abs(pan.x) > 0.2f || abs(pan.y) > 0.2f) {
+                    val nextAz = ((latestAzimuth - pan.x * 0.45f) % 360f + 360f) % 360f
+                    val nextEl = (latestElevation + pan.y * 0.35f).coerceIn(-85f, 85f)
+                    latestOnOrbitChange(nextAz, nextEl)
+                }
+                if (abs(zoomFactor - 1f) > 0.005f) {
+                    latestOnZoomChange?.invoke((latestZoom * zoomFactor).coerceIn(0.55f, 2.4f))
+                }
+            }
+        }
+    } else {
+        Modifier.pointerInput(Unit) {
+            detectDragGestures { change, dragAmount ->
+                change.consume()
+                val nextAz = ((latestAzimuth - dragAmount.x * 0.45f) % 360f + 360f) % 360f
+                val nextEl = (latestElevation + dragAmount.y * 0.35f).coerceIn(-85f, 85f)
+                latestOnOrbitChange(nextAz, nextEl)
+            }
+        }
+    }
+
+    Canvas(modifier = modifier.then(gestureModifier)) {
+        val w = size.width
+        val h = size.height
+        if (w <= 10f || h <= 10f) return@Canvas
+
+        val n = gridResolution.coerceIn(10, 26)
+        val rMin = -domainRadius
+        val rMax = domainRadius
+        val zGrid = Array(n + 1) { DoubleArray(n + 1) }
+
+        var zMin = Double.POSITIVE_INFINITY
+        var zMax = Double.NEGATIVE_INFINITY
+        for (i in 0..n) {
+            val x = rMin + ((rMax - rMin) * i) / n
+            for (j in 0..n) {
+                val y = rMin + ((rMax - rMin) * j) / n
+                val z = evalZ(x, y)
+                zGrid[i][j] = z
+                if (z.isFinite()) {
+                    if (z < zMin) zMin = z
+                    if (z > zMax) zMax = z
+                }
+            }
+        }
+        if (!zMin.isFinite() || !zMax.isFinite()) {
+            zMin = -1.0
+            zMax = 1.0
+        }
+        val zSpan = (zMax - zMin).coerceAtLeast(1e-4)
+
+        val azRad = Math.toRadians(azimuthDeg.toDouble())
+        val elRad = Math.toRadians(elevationDeg.toDouble())
+        val cosA = cos(azRad)
+        val sinA = sin(azRad)
+        val cosE = cos(elRad)
+        val sinE = sin(elRad)
+        val scale = min(w, h) * 0.095f * zoom
+        val cx = w * 0.5f
+        val cy = h * 0.55f
+
+        fun normZ(zRaw: Double): Double {
+            return if (normalizeHeight) {
+                ((zRaw - zMin) / zSpan - 0.5) * 3.0
+            } else {
+                zRaw.coerceIn(-4.5, 4.5)
+            }
+        }
+
+        fun project(x: Double, y: Double, zRaw: Double): Projected3DPoint {
+            val zn = normZ(zRaw)
+            val rx = x * cosA - y * sinA
+            val ry = x * sinA + y * cosA
+            val sy = ry * sinE - zn * cosE
+            val depth = (ry * cosE + zn * sinE).toFloat()
+            return Projected3DPoint(
+                x = cx + (rx * scale).toFloat(),
+                y = cy + (sy * scale).toFloat(),
+                depth = depth,
+            )
+        }
+
+        val baseZ = if (normalizeHeight) zMin else -1.5
+
+        // Bounding floor frame
+        val c00 = project(rMin, rMin, baseZ)
+        val c10 = project(rMax, rMin, baseZ)
+        val c11 = project(rMax, rMax, baseZ)
+        val c01 = project(rMin, rMax, baseZ)
+        val floorPath = Path().apply {
+            moveTo(c00.x, c00.y)
+            lineTo(c10.x, c10.y)
+            lineTo(c11.x, c11.y)
+            lineTo(c01.x, c01.y)
+            close()
+        }
+        drawPath(
+            path = floorPath,
+            color = extras.gridLine,
+            style = Stroke(width = 1.dp.toPx()),
+        )
+
+        // Axes rays & labels
+        val origin = project(0.0, 0.0, baseZ)
+        val axX = project(rMax * 1.05, 0.0, baseZ)
+        val axY = project(0.0, rMax * 1.05, baseZ)
+        val axZ = project(0.0, 0.0, if (normalizeHeight) zMax else 2.2)
+        val axisStroke = 1.dp.toPx()
+        drawLine(extras.axisLine.copy(alpha = 0.7f), Offset(origin.x, origin.y), Offset(axX.x, axX.y), strokeWidth = axisStroke)
+        drawLine(extras.axisLine.copy(alpha = 0.7f), Offset(origin.x, origin.y), Offset(axY.x, axY.y), strokeWidth = axisStroke)
+        drawLine(extras.axisLine.copy(alpha = 0.7f), Offset(origin.x, origin.y), Offset(axZ.x, axZ.y), strokeWidth = axisStroke)
+
+        drawContext.canvas.nativeCanvas.apply {
+            drawText("x", axX.x + 6f, axX.y + 4f, axisLabelPaint)
+            drawText("y", axY.x + 6f, axY.y + 4f, axisLabelPaint)
+            drawText("z", axZ.x + 6f, axZ.y - 6f, axisLabelPaint)
+        }
+
+        fun colorForFraction(tRaw: Float): Color {
+            val t = tRaw.coerceIn(0f, 1f)
+            return if (extras.isDark) {
+                val r = (74 + t * 180).roundToInt().coerceIn(0, 255)
+                val g = (140 + (1f - abs(t - 0.5f) * 2f) * 60).roundToInt().coerceIn(0, 255)
+                val b = (240 - t * 145).roundToInt().coerceIn(0, 255)
+                Color(r, g, b)
+            } else {
+                val r = (24 + t * 148).roundToInt().coerceIn(0, 255)
+                val g = (84 + (1f - abs(t - 0.5f) * 2f) * 48).roundToInt().coerceIn(0, 255)
+                val b = (168 - t * 115).roundToInt().coerceIn(0, 255)
+                Color(r, g, b)
+            }
+        }
+
+        if (renderStyle == Render3DStyle.POINTS) {
+            val radius = 2.6.dp.toPx()
+            for (i in 0..n) {
+                val x = rMin + ((rMax - rMin) * i) / n
+                for (j in 0..n) {
+                    val y = rMin + ((rMax - rMin) * j) / n
+                    val z = zGrid[i][j]
+                    if (!z.isFinite()) continue
+                    val p = project(x, y, z)
+                    val t = if (normalizeHeight) ((z - zMin) / zSpan).toFloat() else ((z + 2.0) / 4.0).toFloat()
+                    drawCircle(
+                        color = colorForFraction(t),
+                        radius = radius,
+                        center = Offset(p.x, p.y),
+                    )
+                }
+            }
+        } else {
+            val quads = ArrayList<SurfaceQuad>(n * n)
+            for (i in 0 until n) {
+                val x0 = rMin + ((rMax - rMin) * i) / n
+                val x1 = rMin + ((rMax - rMin) * (i + 1)) / n
+                for (j in 0 until n) {
+                    val y0 = rMin + ((rMax - rMin) * j) / n
+                    val y1 = rMin + ((rMax - rMin) * (j + 1)) / n
+                    val z00 = zGrid[i][j]
+                    val z10 = zGrid[i + 1][j]
+                    val z11 = zGrid[i + 1][j + 1]
+                    val z01 = zGrid[i][j + 1]
+                    if (!z00.isFinite() || !z10.isFinite() || !z11.isFinite() || !z01.isFinite()) continue
+                    val p00 = project(x0, y0, z00)
+                    val p10 = project(x1, y0, z10)
+                    val p11 = project(x1, y1, z11)
+                    val p01 = project(x0, y1, z01)
+                    val avgDepth = (p00.depth + p10.depth + p11.depth + p01.depth) * 0.25f
+                    val avgZ = (z00 + z10 + z11 + z01) * 0.25
+                    val t = if (normalizeHeight) ((avgZ - zMin) / zSpan).toFloat() else ((avgZ + 2.0) / 4.0).toFloat()
+                    quads.add(SurfaceQuad(p00, p10, p11, p01, avgDepth, t))
+                }
+            }
+            // Painter's sort: draw back-to-front (smaller depth in view coords or descending depth depending on projection;
+            // here depth increases into/away consistently so sorting ascending matches HTML unified view)
+            quads.sortBy { it.depth }
+
+            val gridStrokeColor = if (extras.isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.38f)
+            val wireWidth = 0.9.dp.toPx()
+            val quadPath = Path()
+            for (q in quads) {
+                val baseColor = colorForFraction(q.t)
+                quadPath.reset()
+                quadPath.moveTo(q.p0.x, q.p0.y)
+                quadPath.lineTo(q.p1.x, q.p1.y)
+                quadPath.lineTo(q.p2.x, q.p2.y)
+                quadPath.lineTo(q.p3.x, q.p3.y)
+                quadPath.close()
+                if (renderStyle == Render3DStyle.SHADED) {
+                    drawPath(path = quadPath, color = baseColor.copy(alpha = 0.85f), style = Fill)
+                    drawPath(path = quadPath, color = gridStrokeColor, style = Stroke(width = 0.6.dp.toPx()))
+                } else {
+                    drawPath(path = quadPath, color = baseColor.copy(alpha = 0.9f), style = Stroke(width = wireWidth))
+                }
+            }
+        }
+
+        // Highlighted 2D slice curve on the 3D surface (y = sliceY)
+        if (sliceY != null) {
+            val slicePath = Path()
+            var penDown = false
+            val sliceSamples = 48
+            for (i in 0..sliceSamples) {
+                val x = rMin + ((rMax - rMin) * i) / sliceSamples
+                val z = evalZ(x, sliceY)
+                if (!z.isFinite()) {
+                    penDown = false
+                    continue
+                }
+                val p = project(x, sliceY, z)
+                if (!penDown) {
+                    slicePath.moveTo(p.x, p.y)
+                    penDown = true
+                } else {
+                    slicePath.lineTo(p.x, p.y)
+                }
+            }
+            drawPath(
+                path = slicePath,
+                color = colorScheme.tertiary,
+                style = Stroke(
+                    width = 2.6.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+        }
+    }
+}
+===== END FILE: app/src/main/java/com/example/ui/components/Surface3DCanvas.kt =====

@@ -23,7 +23,9 @@ data class ScannedEquationCandidate(
 object EquationScannerEngine {
 
     private val leadingNoiseRegex = Regex(
-        "^(?:(?:problem|example|exercise|question|eq\\.?|equation|find|plot|graph|solve|given)\\s*[0-9a-zA-Z.:-]*\\s*[:.-]?\\s*|" +
+        "^(?:(?:problem|example|exercise|question|eq\\.|eq|equation|find|plot|graph|solve|given)(?![a-zA-Z(=])" +
+            // an optional label such as "3.1", but never the start of the expression
+            "(?:\\s*[0-9]+(?:\\.[0-9]+)*(?=\\s*[:.)]|\\s+[a-zA-Z(]))?\\s*[:.)]?\\s*|" +
             "\\(?[0-9]{1,3}\\)?[.)]\\s+|" +
             "\\(?[a-zA-Z]\\)[.)]?\\s+)",
         RegexOption.IGNORE_CASE,

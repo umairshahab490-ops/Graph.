@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -415,7 +416,7 @@ fun EquationScannerOverlay(
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .clip(RoundedCornerShape(999.dp))
-                                            .clickable { permissionLauncher.launch(Manifest.permission.CAMERA) }
+                                            .clickable(role = Role.Button) { permissionLauncher.launch(Manifest.permission.CAMERA) }
                                             .testTag("scanner_grant_permission_button"),
                                     ) {
                                         Text(
@@ -433,7 +434,7 @@ fun EquationScannerOverlay(
                                         .minimumInteractiveComponentSize()
                                         .border(1.dp, DarkOutlineVariant, RoundedCornerShape(999.dp))
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             photoPickerLauncher.launch(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                             )
@@ -522,7 +523,7 @@ fun EquationScannerOverlay(
                                     .minimumInteractiveComponentSize()
                                     .border(1.dp, DarkOutlineVariant, RoundedCornerShape(999.dp))
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onScanSample(preset.ocrPayload) }
+                                    .clickable(role = Role.Button) { onScanSample(preset.ocrPayload) }
                                     .testTag("scanner_sample_$idx"),
                             ) {
                                 Text(
@@ -561,7 +562,7 @@ fun EquationScannerOverlay(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onRetake),
+                                    .clickable(role = Role.Button, onClick = onRetake),
                             ) {
                                 Text(
                                     text = stringResource(R.string.scanner_retake),
@@ -657,7 +658,7 @@ fun EquationScannerOverlay(
                                                         RoundedCornerShape(999.dp),
                                                     )
                                                     .clip(RoundedCornerShape(999.dp))
-                                                    .clickable { onSelectCandidate(idx) }
+                                                    .clickable(role = Role.Button) { onSelectCandidate(idx) }
                                                     .testTag("scanner_candidate_$idx"),
                                             ) {
                                                 Text(
@@ -736,7 +737,7 @@ fun EquationScannerOverlay(
                                         .minimumInteractiveComponentSize()
                                         .border(1.dp, DarkOutlineVariant, RoundedCornerShape(999.dp))
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable(onClick = onRetake)
+                                        .clickable(role = Role.Button, onClick = onRetake)
                                         .testTag("scanner_retake_button"),
                                 ) {
                                     Box(
@@ -758,7 +759,7 @@ fun EquationScannerOverlay(
                                         .weight(1.4f)
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable(enabled = editValidationError == null) {
+                                        .clickable(role = Role.Button, enabled = editValidationError == null) {
                                             onApplyEquation(false)
                                         }
                                         .testTag("scanner_apply_button"),
@@ -796,7 +797,7 @@ fun EquationScannerOverlay(
                                         .minimumInteractiveComponentSize()
                                         .border(1.dp, DarkOutlineVariant, RoundedCornerShape(999.dp))
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable(enabled = editValidationError == null) {
+                                        .clickable(role = Role.Button, enabled = editValidationError == null) {
                                             onApplyEquation(true)
                                         }
                                         .testTag("scanner_add_curve_button"),
@@ -851,7 +852,7 @@ fun EquationScannerOverlay(
                         .size(66.dp)
                         .clip(CircleShape)
                         .border(3.5.dp, LightOnPrimary, CircleShape)
-                        .clickable(enabled = !scannerState.isProcessing) {
+                        .clickable(role = Role.Button, enabled = !scannerState.isProcessing) {
                             val cap = imageCapture
                             if (hasCameraPermission && !cameraUnavailable && cap != null) {
                                 cap.takePicture(

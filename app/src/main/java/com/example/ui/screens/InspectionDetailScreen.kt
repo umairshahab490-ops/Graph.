@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -217,7 +218,7 @@ fun InspectionDetailScreen(
                                             if (selected) extras.surfaceContainerLowest
                                             else colorScheme.surface.copy(alpha = 0f),
                                         )
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             if (!selected) onToggleAngleMode()
                                         }
                                         .testTag("inspection_angle_${mode.name.lowercase()}")
@@ -574,7 +575,7 @@ fun InspectionDetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
-                                        if (nearestRoot != null) Modifier.clickable { onTraceXChange(nearestRoot) }
+                                        if (nearestRoot != null) Modifier.clickable(role = Role.Button) { onTraceXChange(nearestRoot) }
                                         else Modifier
                                     )
                                     .testTag("inspection_nearest_root_row")
@@ -618,7 +619,7 @@ fun InspectionDetailScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .then(
-                                            if (interX != null) Modifier.clickable { onTraceXChange(interX) }
+                                            if (interX != null) Modifier.clickable(role = Role.Button) { onTraceXChange(interX) }
                                             else Modifier
                                         )
                                         .testTag("inspection_intersection_row")
@@ -716,7 +717,7 @@ fun InspectionDetailScreen(
                                                 if (sample.isCenter) colorScheme.primaryContainer.copy(alpha = 0.1f)
                                                 else extras.surfaceContainerLowest,
                                             )
-                                            .clickable { onTraceXChange(sample.x) }
+                                            .clickable(role = Role.Button) { onTraceXChange(sample.x) }
                                             .padding(horizontal = 16.dp, vertical = 10.dp),
                                     ) {
                                         val rowColor = if (sample.isCenter) colorScheme.primary else colorScheme.onSurface

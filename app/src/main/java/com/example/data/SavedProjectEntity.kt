@@ -21,6 +21,8 @@ data class SavedProjectEntity(
     val angleMode: String = AngleMode.RAD.name,
     val analysisSummary: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
+    val paramA: Double = 1.0,
+    val paramB: Double = 1.0,
 )
 
 fun List<PlotCurve>.toCurvesJson(): String {
@@ -88,4 +90,3 @@ fun SavedProjectEntity.inferCategory(): com.example.math.ProjectCategory {
         com.example.math.ProjectCategory.CALCULUS
     }
 }
-

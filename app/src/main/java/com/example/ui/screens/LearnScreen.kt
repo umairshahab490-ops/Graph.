@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -326,7 +327,7 @@ fun LearnScreen(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable { onOpenLessonInStudio(workedExampleLesson) }
+                                        .clickable(role = Role.Button) { onOpenLessonInStudio(workedExampleLesson) }
                                         .testTag("learn_worked_plot_button"),
                                 ) {
                                     Row(
@@ -381,7 +382,7 @@ fun LearnScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable {
+                                            .clickable(role = Role.Button) {
                                                 expandedLessonId = if (isExpanded) null else lesson.id
                                             }
                                             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -478,7 +479,7 @@ fun LearnScreen(
                                                     modifier = Modifier
                                                         .minimumInteractiveComponentSize()
                                                         .clip(RoundedCornerShape(999.dp))
-                                                        .clickable { onOpenLessonInStudio(lesson) }
+                                                        .clickable(role = Role.Button) { onOpenLessonInStudio(lesson) }
                                                         .testTag("lesson_try_${lesson.id}"),
                                                 ) {
                                                     Row(

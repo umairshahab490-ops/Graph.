@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -421,7 +423,7 @@ private fun GraphLabBottomTabBar(
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
-                        .clickable { onSelectTab(tab) }
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelectTab(tab) })
                         .testTag("bottom_tab_${tab.name.lowercase()}")
                         .padding(vertical = 4.dp),
                     contentAlignment = Alignment.Center,
@@ -432,7 +434,7 @@ private fun GraphLabBottomTabBar(
                     ) {
                         Icon(
                             imageVector = tabIcon(tab, selected),
-                            contentDescription = tabLabel(tab),
+                            contentDescription = null,
                             tint = tint,
                             modifier = Modifier.size(22.dp),
                         )

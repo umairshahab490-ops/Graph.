@@ -1,0 +1,23 @@
+GRAPH LAB FIXES - PART 5 OF 5: button labels for screen readers
+
+INSTRUCTIONS FOR THE AI EDITOR
+Make only the edit below, in only the files listed. Do not rewrite anything else.
+
+1. Add `role = Role.Button` to every `.clickable` modifier call that does not have a role.
+   .clickable(onClick = x)     becomes  .clickable(role = Role.Button, onClick = x)
+   .clickable { ... }          becomes  .clickable(role = Role.Button) { ... }
+   .clickable(enabled = x) ... becomes  .clickable(role = Role.Button, enabled = x) ...
+   Multi-line .clickable( calls get `role = Role.Button,` as their first argument.
+2. Add this import where it is missing: import androidx.compose.ui.semantics.Role
+
+FILES
+- app/src/main/java/com/example/ui/components/EquationScannerOverlay.kt
+- app/src/main/java/com/example/ui/components/MathFormatComponents.kt
+- app/src/main/java/com/example/ui/components/PhysicsFormulaGrapherCard.kt
+- app/src/main/java/com/example/ui/screens/CalculatorScreen.kt
+- app/src/main/java/com/example/ui/screens/GraphEditorKeypadScreen.kt
+- app/src/main/java/com/example/ui/screens/HomeLabScreen.kt
+- app/src/main/java/com/example/ui/screens/InspectionDetailScreen.kt
+- app/src/main/java/com/example/ui/screens/LearnScreen.kt
+- app/src/main/java/com/example/ui/screens/ProjectsScreen.kt
+- app/src/main/java/com/example/ui/screens/UnifiedGraphStudioScreen.kt

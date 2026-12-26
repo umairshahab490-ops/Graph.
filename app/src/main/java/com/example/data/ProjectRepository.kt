@@ -83,6 +83,8 @@ class ProjectRepository(
         curves: List<PlotCurve>,
         viewport: GraphViewport,
         angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
     ): Long {
         val insertedId = dao.insertProject(
             SavedProjectEntity(
@@ -95,6 +97,8 @@ class ProjectRepository(
                 ySpan = viewport.ySpan,
                 angleMode = angleMode.name,
                 updatedAt = System.currentTimeMillis(),
+                paramA = paramA,
+                paramB = paramB,
             )
         )
         appContext?.let { ProjectAnalysisWorker.enqueueForProject(it, insertedId) }

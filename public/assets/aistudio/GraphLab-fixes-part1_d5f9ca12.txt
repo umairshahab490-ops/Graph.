@@ -1,0 +1,2247 @@
+GRAPH LAB FIXES - PART 1 OF 5: math, saving, tests and build
+
+INSTRUCTIONS FOR THE AI EDITOR
+Each section below is the complete new content of one file.
+For every section, replace the file at that path with exactly this content (create it if missing).
+Do not shorten, summarise, reformat or rewrite anything. Do not change files that are not listed.
+Keep the existing package names. If you cannot write a file, say which one.
+Apply parts 1 to 5 in order. A build may fail until parts 1 to 4 are all applied.
+
+FILES IN THIS PART (11)
+- .github/workflows/build-apk.yml
+- app/build.gradle.kts
+- app/src/main/java/com/example/GraphLabApplication.kt
+- app/src/main/java/com/example/background/ProjectAnalysisWorker.kt
+- app/src/main/java/com/example/data/GraphLabDatabase.kt
+- app/src/main/java/com/example/data/ProjectRepository.kt
+- app/src/main/java/com/example/data/SavedProjectEntity.kt
+- app/src/main/java/com/example/math/EquationScannerEngine.kt
+- app/src/main/java/com/example/math/ExpressionEngine.kt
+- app/src/main/java/com/example/math/GraphAnalysisEngine.kt
+- app/src/test/java/com/example/RegressionTest.kt
+
+===== BEGIN FILE: .github/workflows/build-apk.yml =====
+name: Build Android Debug APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > debug.keystore
+          fi
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      # Runs after the upload so a failing test does not hide the APK.
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest
+===== END FILE: .github/workflows/build-apk.yml =====
+
+===== BEGIN FILE: app/build.gradle.kts =====
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.compose)
+  alias(libs.plugins.google.devtools.ksp)
+  alias(libs.plugins.secrets)
+}
+
+android {
+  namespace = "com.example"
+  compileSdk { version = release(37) { minorApiLevel = 0 } }
+
+  defaultConfig {
+    applicationId = "com.aistudio.graphlab.kxmwpq"
+    minSdk = 24
+    targetSdk = 37
+    versionCode = 1
+    versionName = "1.0"
+
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
+  // and updating Android apps in AI Studio.
+  signingConfigs {
+    create("release") {
+      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+      storeFile = file(keystorePath)
+      storePassword = System.getenv("STORE_PASSWORD")
+      keyAlias = "upload"
+      keyPassword = System.getenv("KEY_PASSWORD")
+    }
+    create("debugConfig") {
+      storeFile = file("${rootDir}/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
+  }
+
+  buildTypes {
+    release {
+      isCrunchPngs = false
+      isMinifyEnabled = false
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
+      // AI Studio.
+      signingConfig = signingConfigs.getByName("release")
+    }
+    debug {
+      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
+      // AI Studio.
+      signingConfig = signingConfigs.getByName("debugConfig")
+    }
+  }
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+  }
+  buildFeatures {
+    compose = true
+    buildConfig = true
+  }
+  testOptions { unitTests { isIncludeAndroidResources = true } }
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = true
+  }
+}
+
+// Configure the Secrets Gradle Plugin to use .env and .env.example files
+// to match the convention used in Web projects.
+secrets {
+  propertiesFileName = ".env"
+  defaultPropertiesFileName = ".env.example"
+  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+}
+
+// Some unused dependencies are commented out below instead of being removed.
+// This makes it easy to add them back in the future if needed.
+// Room writes each schema version here so that migrations can be checked.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+dependencies {
+  implementation(platform(libs.androidx.compose.bom))
+  // implementation(platform(libs.firebase.bom))
+  // implementation(libs.accompanist.permissions)
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.compose.material.icons.core)
+  implementation(libs.androidx.compose.material.icons.extended)
+  implementation(libs.androidx.compose.material3)
+  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.compose.ui.graphics)
+  implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.runtime.ktx)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(libs.androidx.work.runtime.ktx)
+  // implementation(libs.androidx.navigation.compose)
+  implementation(libs.androidx.room.ktx)
+  implementation(libs.androidx.room.runtime)
+  // implementation(libs.coil.compose)
+  // implementation(libs.converter.moshi)
+  // implementation(libs.firebase.ai)
+  // Uncomment to use Firestore:
+  // implementation(libs.firebase.firestore)
+
+  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
+  // Sign-In via Credential Manager:
+  // implementation(libs.firebase.auth)
+  // implementation(libs.androidx.credentials)
+  // implementation(libs.androidx.credentials.play.services)
+  // implementation(libs.googleid)
+  // implementation(libs.firebase.appcheck.recaptcha)
+  // implementation(libs.firebase.appcheck.debug)
+  implementation(libs.kotlinx.coroutines.android)
+  implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.mlkit.text.recognition)
+  // implementation(libs.logging.interceptor)
+  // implementation(libs.moshi.kotlin)
+  // implementation(libs.okhttp)
+  // implementation(libs.play.services.location)
+  // implementation(libs.retrofit)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.core)
+  testImplementation(libs.androidx.junit)
+  testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.work.testing)
+  androidTestImplementation(platform(libs.androidx.compose.bom))
+  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+  androidTestImplementation(libs.androidx.espresso.core)
+  androidTestImplementation(libs.androidx.junit)
+  androidTestImplementation(libs.androidx.runner)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
+  debugImplementation(libs.androidx.compose.ui.tooling)
+  "ksp"(libs.androidx.room.compiler)
+  // "ksp"(libs.moshi.kotlin.codegen)
+}
+===== END FILE: app/build.gradle.kts =====
+
+===== BEGIN FILE: app/src/main/java/com/example/GraphLabApplication.kt =====
+package com.example
+
+import android.app.Application
+import android.util.Log
+import androidx.work.Configuration
+import com.example.background.ProjectAnalysisWorker
+
+class GraphLabApplication : Application(), Configuration.Provider {
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setMinimumLoggingLevel(Log.INFO)
+            .build()
+
+    override fun onCreate() {
+        super.onCreate()
+        // Saving a project already queues analysis; remove the old 12-hour job from earlier installs.
+        ProjectAnalysisWorker.cancelPeriodicSync(this)
+    }
+}
+===== END FILE: app/src/main/java/com/example/GraphLabApplication.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/background/ProjectAnalysisWorker.kt =====
+package com.example.background
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.example.data.GraphLabDatabase
+import com.example.data.toAngleMode
+import com.example.data.toPlotCurves
+import com.example.data.toViewport
+import com.example.math.GraphAnalysisEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+
+class ProjectAnalysisWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.Default) {
+        try {
+            val dao = GraphLabDatabase.getInstance(applicationContext).projectDao()
+            val targetProjectId = inputData.getLong(KEY_PROJECT_ID, -1L)
+            val projects = if (targetProjectId > 0L) {
+                listOfNotNull(dao.getProjectById(targetProjectId))
+            } else {
+                dao.getAllProjectsSnapshot()
+            }
+
+            for (project in projects) {
+                val summary = GraphAnalysisEngine.buildSummaryBadge(
+                    curves = project.toPlotCurves(),
+                    viewport = project.toViewport(),
+                    angleMode = project.toAngleMode(),
+                    paramA = project.paramA,
+                    paramB = project.paramB,
+                )
+                dao.updateAnalysisSummary(project.id, summary)
+            }
+
+            Result.success()
+        } catch (e: Exception) {
+            if (runAttemptCount < 2) Result.retry() else Result.failure()
+        }
+    }
+
+    companion object {
+        const val KEY_PROJECT_ID = "project_id"
+        private const val UNIQUE_PERIODIC_NAME = "graph_lab_periodic_analysis"
+        private const val UNIQUE_ONETIME_NAME = "graph_lab_immediate_analysis"
+
+        fun enqueueForProject(context: Context, projectId: Long = -1L) {
+            val data = Data.Builder()
+                .putLong(KEY_PROJECT_ID, projectId)
+                .build()
+            val request = OneTimeWorkRequestBuilder<ProjectAnalysisWorker>()
+                .setInputData(data)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                if (projectId > 0L) "${UNIQUE_ONETIME_NAME}_$projectId" else UNIQUE_ONETIME_NAME,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+        }
+
+        fun cancelPeriodicSync(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_NAME)
+        }
+
+        fun schedulePeriodicSync(context: Context) {
+            val request = PeriodicWorkRequestBuilder<ProjectAnalysisWorker>(12, TimeUnit.HOURS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                UNIQUE_PERIODIC_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request,
+            )
+        }
+    }
+}
+===== END FILE: app/src/main/java/com/example/background/ProjectAnalysisWorker.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/data/GraphLabDatabase.kt =====
+package com.example.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(entities = [SavedProjectEntity::class], version = 3, exportSchema = true)
+abstract class GraphLabDatabase : RoomDatabase() {
+    abstract fun projectDao(): ProjectDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: GraphLabDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE saved_projects ADD COLUMN analysisSummary TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE saved_projects ADD COLUMN paramA REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE saved_projects ADD COLUMN paramB REAL NOT NULL DEFAULT 1.0")
+            }
+        }
+
+        fun getInstance(context: Context): GraphLabDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    GraphLabDatabase::class.java,
+                    "graph_lab.db",
+                )
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .build()
+                    .also { INSTANCE = it }
+            }
+        }
+    }
+}
+===== END FILE: app/src/main/java/com/example/data/GraphLabDatabase.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/data/ProjectRepository.kt =====
+package com.example.data
+
+import android.content.Context
+import com.example.background.ProjectAnalysisWorker
+import com.example.math.AngleMode
+import com.example.math.GraphViewport
+import com.example.math.PlotCurve
+import kotlinx.coroutines.flow.Flow
+
+class ProjectRepository(
+    private val dao: ProjectDao,
+    private val appContext: Context? = null,
+) {
+    val allProjects: Flow<List<SavedProjectEntity>> = dao.getAllProjects()
+
+    suspend fun seedDefaultsIfEmpty() {
+        if (dao.getCount() > 0) return
+        val now = System.currentTimeMillis()
+        val seeds = listOf(
+            SavedProjectEntity(
+                title = "Harmonic Oscillator",
+                note = "Parameterized sinusoid f(x) = a·sin(b·x) intersecting g(x) = 0.35x.",
+                curvesJson = listOf(
+                    PlotCurve("s1", "f(x)", "a*sin(b*x)", 0, true),
+                    PlotCurve("s2", "g(x)", "0.35*x", 1, true),
+                ).toCurvesJson(),
+                centerX = 0.0,
+                centerY = 0.0,
+                xSpan = 12.56,
+                ySpan = 5.0,
+                angleMode = AngleMode.RAD.name,
+                updatedAt = now,
+            ),
+            SavedProjectEntity(
+                title = "Tangent & Roots Lab",
+                note = "Quadratic curve f(x) = x² − 2x − 3 with tangent slope f′(3) = 4.00.",
+                curvesJson = listOf(
+                    PlotCurve("t1", "f(x)", "x^2 - 2*x - 3", 0, true),
+                    PlotCurve("t2", "g(x)", "4*(x - 3)", 1, true),
+                ).toCurvesJson(),
+                centerX = 1.0,
+                centerY = 0.0,
+                xSpan = 9.0,
+                ySpan = 10.0,
+                angleMode = AngleMode.RAD.name,
+                updatedAt = now - 60_000L,
+            ),
+            SavedProjectEntity(
+                title = "Mars Projectile Arc",
+                note = "g = 3.72 m/s² · θ = 45° parabolic range arc.",
+                curvesJson = listOf(
+                    PlotCurve("m1", "f(x)", "x - 0.0093*x^2", 1, true),
+                ).toCurvesJson(),
+                centerX = 54.0,
+                centerY = 14.0,
+                xSpan = 120.0,
+                ySpan = 36.0,
+                angleMode = AngleMode.RAD.name,
+                updatedAt = now - 120_000L,
+            ),
+            SavedProjectEntity(
+                title = "Damped Decay Curve",
+                note = "Exponential decay envelope modulating cosine oscillation.",
+                curvesJson = listOf(
+                    PlotCurve("d1", "f(x)", "exp(-0.3*x)*cos(2*x)", 0, true),
+                    PlotCurve("d2", "g(x)", "exp(-0.3*x)", 2, true),
+                ).toCurvesJson(),
+                centerX = 3.5,
+                centerY = 0.0,
+                xSpan = 10.0,
+                ySpan = 3.5,
+                angleMode = AngleMode.RAD.name,
+                updatedAt = now - 180_000L,
+            ),
+        )
+        seeds.forEach { dao.insertProject(it) }
+        appContext?.let { ProjectAnalysisWorker.enqueueForProject(it) }
+    }
+
+    suspend fun saveProject(
+        title: String,
+        note: String,
+        curves: List<PlotCurve>,
+        viewport: GraphViewport,
+        angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
+    ): Long {
+        val insertedId = dao.insertProject(
+            SavedProjectEntity(
+                title = title.trim().ifEmpty { "Untitled Graph" },
+                note = note.trim(),
+                curvesJson = curves.toCurvesJson(),
+                centerX = viewport.centerX,
+                centerY = viewport.centerY,
+                xSpan = viewport.xSpan,
+                ySpan = viewport.ySpan,
+                angleMode = angleMode.name,
+                updatedAt = System.currentTimeMillis(),
+                paramA = paramA,
+                paramB = paramB,
+            )
+        )
+        appContext?.let { ProjectAnalysisWorker.enqueueForProject(it, insertedId) }
+        return insertedId
+    }
+
+    suspend fun duplicateProject(source: SavedProjectEntity) {
+        val insertedId = dao.insertProject(
+            source.copy(
+                id = 0,
+                title = "${source.title} (Copy)",
+                analysisSummary = "",
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+        appContext?.let { ProjectAnalysisWorker.enqueueForProject(it, insertedId) }
+    }
+
+    suspend fun deleteProject(id: Long) {
+        dao.deleteProjectById(id)
+    }
+}
+===== END FILE: app/src/main/java/com/example/data/ProjectRepository.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/data/SavedProjectEntity.kt =====
+package com.example.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.example.math.AngleMode
+import com.example.math.GraphViewport
+import com.example.math.PlotCurve
+import org.json.JSONArray
+import org.json.JSONObject
+
+@Entity(tableName = "saved_projects")
+data class SavedProjectEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val note: String = "",
+    val curvesJson: String,
+    val centerX: Double = 0.0,
+    val centerY: Double = 0.0,
+    val xSpan: Double = 12.0,
+    val ySpan: Double = 10.0,
+    val angleMode: String = AngleMode.RAD.name,
+    val analysisSummary: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val paramA: Double = 1.0,
+    val paramB: Double = 1.0,
+)
+
+fun List<PlotCurve>.toCurvesJson(): String {
+    val array = JSONArray()
+    forEach { curve ->
+        val obj = JSONObject()
+        obj.put("id", curve.id)
+        obj.put("label", curve.label)
+        obj.put("expression", curve.expression)
+        obj.put("colorIndex", curve.colorIndex)
+        obj.put("isVisible", curve.isVisible)
+        array.put(obj)
+    }
+    return array.toString()
+}
+
+fun String.toPlotCurves(): List<PlotCurve> {
+    return try {
+        val array = JSONArray(this)
+        buildList {
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                add(
+                    PlotCurve(
+                        id = obj.optString("id", "c_${i + 1}"),
+                        label = obj.optString("label", "f${i + 1}(x)"),
+                        expression = obj.optString("expression", ""),
+                        colorIndex = obj.optInt("colorIndex", i),
+                        isVisible = obj.optBoolean("isVisible", true),
+                    )
+                )
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+fun SavedProjectEntity.toPlotCurves(): List<PlotCurve> = curvesJson.toPlotCurves()
+
+fun SavedProjectEntity.toViewport(): GraphViewport = GraphViewport(
+    centerX = centerX,
+    centerY = centerY,
+    xSpan = xSpan,
+    ySpan = ySpan,
+)
+
+fun SavedProjectEntity.toAngleMode(): AngleMode =
+    if (angleMode == AngleMode.DEG.name) AngleMode.DEG else AngleMode.RAD
+
+fun SavedProjectEntity.inferCategory(): com.example.math.ProjectCategory {
+    val text = "$title $note $curvesJson".lowercase()
+    return if (
+        text.contains("projectile") ||
+        text.contains("gravity") ||
+        text.contains("mars") ||
+        text.contains("oscillator") ||
+        text.contains("harmonic") ||
+        text.contains("damped") ||
+        text.contains("pendulum") ||
+        text.contains("velocity")
+    ) {
+        com.example.math.ProjectCategory.PHYSICS
+    } else {
+        com.example.math.ProjectCategory.CALCULUS
+    }
+}
+===== END FILE: app/src/main/java/com/example/data/SavedProjectEntity.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/math/EquationScannerEngine.kt =====
+package com.example.math
+
+import androidx.compose.runtime.Immutable
+import kotlin.math.roundToInt
+
+enum class ScannerTarget {
+    HOME_TO_STUDIO,
+    ACTIVE_STUDIO_CURVE,
+}
+
+@Immutable
+data class ScannedEquationCandidate(
+    val id: String,
+    val rawOcrLine: String,
+    val expression: String,
+    val confidencePercent: Int,
+)
+
+/**
+ * Extracts, cleans, normalizes, and ranks mathematical equations from noisy book-page OCR text.
+ * Designed for printed textbooks, worksheets, and handwritten math problems.
+ */
+object EquationScannerEngine {
+
+    private val leadingNoiseRegex = Regex(
+        "^(?:(?:problem|example|exercise|question|eq\\.|eq|equation|find|plot|graph|solve|given)(?![a-zA-Z(=])" +
+            // an optional label such as "3.1", but never the start of the expression
+            "(?:\\s*[0-9]+(?:\\.[0-9]+)*(?=\\s*[:.)]|\\s+[a-zA-Z(]))?\\s*[:.)]?\\s*|" +
+            "\\(?[0-9]{1,3}\\)?[.)]\\s+|" +
+            "\\(?[a-zA-Z]\\)[.)]?\\s+)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val functionDisplayPrefixRegex = Regex(
+        "^(?:y|f\\s*\\(\\s*x\\s*\\)|g\\s*\\(\\s*x\\s*\\)|h\\s*\\(\\s*x\\s*\\))\\s*=\\s*",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val proseLeadEquationRegex = Regex(
+        "(?:[a-zA-Z]{4,}\\s+)+((?:[fgh]\\s*\\(\\s*x\\s*\\)|[xyz])\\s*(?:<=|>=|<|>|=).+)$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val superscriptMap = mapOf(
+        '⁰' to '0', '¹' to '1', '²' to '2', '³' to '3', '⁴' to '4',
+        '⁵' to '5', '⁶' to '6', '⁷' to '7', '⁸' to '8', '⁹' to '9',
+        '⁺' to '+', '⁻' to '-', 'ˣ' to 'x', 'ʸ' to 'y', 'ᵃ' to 'a',
+        'ᵇ' to 'b', 'ⁿ' to 'n',
+    )
+
+    fun convertUnicodeSuperscripts(input: String): String {
+        val sb = StringBuilder(input.length)
+        var i = 0
+        while (i < input.length) {
+            val mapped = superscriptMap[input[i]]
+            if (mapped != null) {
+                val start = i
+                val sup = StringBuilder()
+                while (i < input.length) {
+                    val ch = input[i]
+                    val m = superscriptMap[ch]
+                    if (m != null) {
+                        sup.append(m)
+                        i++
+                    } else if (ch == '·' && sup.isNotEmpty() && i + 1 < input.length && superscriptMap.containsKey(input[i + 1])) {
+                        sup.append('.')
+                        i++
+                    } else {
+                        break
+                    }
+                }
+                val content = sup.toString()
+                if (content.length == 1 && (content[0].isDigit() || content[0].isLetter())) {
+                    sb.append('^').append(content)
+                } else {
+                    sb.append("^(").append(content).append(')')
+                }
+                if (start == i) i++
+            } else {
+                sb.append(input[i])
+                i++
+            }
+        }
+        return sb.toString()
+    }
+
+    fun normalizeOcrMathLine(rawLine: String, stripExplicitYPrefix: Boolean = true): String {
+        var s = rawLine.trim()
+        if (s.isEmpty()) return ""
+
+        // If prose precedes a clear equation (e.g., "Find the curve y = x^2 - 2x"), isolate the equation
+        proseLeadEquationRegex.find(s)?.let { match ->
+            s = match.groupValues[1].trim()
+        }
+
+        // Strip common problem numbering ("1)", "2.", "(a)", "Eq. 3:")
+        s = s.replace(leadingNoiseRegex, "").trim()
+
+        // Strip trailing punctuation often found in textbook sentences
+        s = s.trimEnd('.', ',', ';', ':')
+
+        // Convert unicode math symbols & fractions
+        s = convertUnicodeSuperscripts(s)
+            .replace("−", "-")
+            .replace("–", "-")
+            .replace("—", "-")
+            .replace("×", "*")
+            .replace("·", "*")
+            .replace("•", "*")
+            .replace("÷", "/")
+            .replace("≤", "<=")
+            .replace("≥", ">=")
+            .replace("π", "pi")
+            .replace("θ", "theta")
+            .replace("½", "0.5")
+            .replace("¼", "0.25")
+            .replace("¾", "0.75")
+            .replace("⅓", "(1/3)")
+            .replace("⅔", "(2/3)")
+            .replace("√(", "sqrt(")
+            .replace(Regex("√([a-zA-Z0-9_.]+)"), "sqrt($1)")
+
+        // Normalize common OCR function-name misreads
+        s = s
+            .replace(Regex("\\b[sS][iIl1][nN]\\s*\\("), "sin(")
+            .replace(Regex("\\b[cC][o0][sS]\\s*\\("), "cos(")
+            .replace(Regex("\\b[tT][aA][nN]\\s*\\("), "tan(")
+            .replace(Regex("\\b[lL][o0][gG]\\s*\\("), "log(")
+            .replace(Regex("\\b[lI][nN]\\s*\\("), "ln(")
+            .replace(Regex("\\b[eE][xX][pP]\\s*\\("), "exp(")
+            .replace(Regex("\\b[sS][qQ][rR][tT]\\s*\\("), "sqrt(")
+            .replace(Regex("\\b[aA][bB][sS]\\s*\\("), "abs(")
+
+        // Collapse excess whitespace around operators and expressions
+        s = s.replace(Regex("\\s+"), " ").trim()
+
+        if (stripExplicitYPrefix) {
+            s = s.replace(functionDisplayPrefixRegex, "").trim()
+        }
+
+        // Convert spacing between tokens cleanly into explicit operators where helpful
+        s = s
+            .replace(Regex("\\s*([+\\-*/^=])\\s*"), "$1")
+            .replace(Regex("\\)\\s+\\("), ")*(")
+            .replace(Regex("([0-9.])\\s+([a-zA-Z(])"), "$1*$2")
+            .replace(Regex("([xyab])\\s+(sin|cos|tan|ln|log|exp|sqrt|abs)\\b", RegexOption.IGNORE_CASE), "$1*$2")
+
+        return s.trim()
+    }
+
+    fun extractCandidates(rawText: String, maxCandidates: Int = 8): List<ScannedEquationCandidate> {
+        if (rawText.isBlank()) return emptyList()
+
+        val rawLines = rawText
+            .split('\n', '\r')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        val candidateInputs = linkedSetOf<String>()
+        rawLines.forEach { line ->
+            candidateInputs.add(line)
+            // Also try splitting by ';' or '  ' in case two equations sit side by side on a book page
+            if (line.contains(';')) {
+                line.split(';').map { it.trim() }.filter { it.isNotEmpty() }.forEach { candidateInputs.add(it) }
+            }
+        }
+
+        val seenNormalized = mutableSetOf<String>()
+        val scored = mutableListOf<Pair<Double, ScannedEquationCandidate>>()
+
+        for (raw in candidateInputs) {
+            if (raw.length > 90) continue
+            val normalized = normalizeOcrMathLine(raw, stripExplicitYPrefix = true)
+            if (normalized.isEmpty()) continue
+            if (!seenNormalized.add(normalized.lowercase())) continue
+
+            val relationResult = ExpressionEngine.parseRelation(normalized)
+            if (relationResult !is RelationParseResult.Success) continue
+
+            val hasVar = Regex("\\b(x|y|t|v0|theta)\\b", RegexOption.IGNORE_CASE).containsMatchIn(normalized) ||
+                Regex("[0-9)]x|[xy][0-9^]").containsMatchIn(normalized) ||
+                normalized.contains('x', ignoreCase = true) ||
+                normalized.contains('y', ignoreCase = true)
+
+            val hasMathOpOrFn = normalized.any { it in "+-*/^=" } ||
+                Regex("\\b(sin|cos|tan|ln|log|sqrt|exp|abs)\\b", RegexOption.IGNORE_CASE).containsMatchIn(normalized)
+
+            // Reject standalone plain numbers (page numbers, problem indices) or lone single letters
+            if (!hasVar && !hasMathOpOrFn) continue
+            if (!hasVar && normalized.toDoubleOrNull() != null) continue
+            if (normalized.length == 1 && !hasMathOpOrFn) continue
+
+            var score = 45.0
+            if (hasVar) score += 22.0
+            if (raw.contains('=')) score += 12.0
+            if (Regex("\\b(sin|cos|tan|ln|log|sqrt|exp|abs)\\b", RegexOption.IGNORE_CASE).containsMatchIn(normalized)) {
+                score += 14.0
+            }
+            if (normalized.any { it in "+-*/^" }) score += 8.0
+            if (raw.contains("y =", ignoreCase = true) || raw.contains("f(x)", ignoreCase = true)) score += 6.0
+
+            // Penalize lines with lots of long non-math words (prose fragments that happened to match)
+            val proseWordCount = Regex("\\b[a-zA-Z]{5,}\\b").findAll(raw)
+                .count { m ->
+                    val w = m.value.lowercase()
+                    w !in setOf("theta", "floor", "round", "arcsin", "arccos", "arctan")
+                }
+            score -= proseWordCount * 10.0
+
+            if (score < 40.0) continue
+
+            val confidence = score.coerceIn(62.0, 99.0).roundToInt()
+            scored.add(
+                score to ScannedEquationCandidate(
+                    id = "scan_${seenNormalized.size}",
+                    rawOcrLine = raw,
+                    expression = normalized,
+                    confidencePercent = confidence,
+                )
+            )
+        }
+
+        return scored
+            .sortedByDescending { it.first }
+            .take(maxCandidates)
+            .map { it.second }
+    }
+}
+===== END FILE: app/src/main/java/com/example/math/EquationScannerEngine.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/math/ExpressionEngine.kt =====
+package com.example.math
+
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan
+import kotlin.math.cbrt
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.cosh
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.round
+import kotlin.math.sign
+import kotlin.math.sin
+import kotlin.math.sinh
+import kotlin.math.sqrt
+import kotlin.math.tan
+import kotlin.math.tanh
+
+enum class AngleMode(val label: String) {
+    RAD("RAD"),
+    DEG("DEG"),
+}
+
+enum class InequalityOp(val symbol: String) {
+    LT("<"),
+    LE("<="),
+    GT(">"),
+    GE(">="),
+}
+
+sealed interface ParseResult {
+    data class Success(val expression: CompiledExpression) : ParseResult
+    data class Error(val message: String) : ParseResult
+}
+
+sealed interface ParsedRelation {
+    data class YOfX(val expression: CompiledExpression) : ParsedRelation
+    data class XOfY(val expression: CompiledExpression) : ParsedRelation
+    data class ZOfXY(val expression: CompiledExpression) : ParsedRelation
+    data class Implicit(val diffExpression: CompiledExpression) : ParsedRelation
+    data class Inequality(val op: InequalityOp, val diffExpression: CompiledExpression) : ParsedRelation
+}
+
+sealed interface RelationParseResult {
+    data class Success(val relation: ParsedRelation) : RelationParseResult
+    data class Error(val message: String) : RelationParseResult
+}
+
+class CompiledExpression internal constructor(
+    private val root: ExprNode,
+) {
+    fun evaluate(
+        x: Double,
+        angleMode: AngleMode = AngleMode.RAD,
+        ans: Double = 0.0,
+        a: Double = 1.0,
+        b: Double = 1.0,
+        y: Double = 0.0,
+        v0: Double = 20.0,
+        theta: Double = Math.PI / 4.0,
+        g: Double = 9.81,
+    ): Double {
+        return try {
+            val result = root.eval(x, y, angleMode, ans, a, b, v0, theta, g)
+            if (result.isFinite()) result else Double.NaN
+        } catch (_: Exception) {
+            Double.NaN
+        }
+    }
+
+    fun derivativeAt(
+        x: Double,
+        angleMode: AngleMode = AngleMode.RAD,
+        a: Double = 1.0,
+        b: Double = 1.0,
+        y: Double = 0.0,
+        v0: Double = 20.0,
+        theta: Double = Math.PI / 4.0,
+        g: Double = 9.81,
+    ): Double {
+        val h = 1e-5
+        val yPlus = evaluate(x + h, angleMode, 0.0, a, b, y, v0, theta, g)
+        val yMinus = evaluate(x - h, angleMode, 0.0, a, b, y, v0, theta, g)
+        return if (yPlus.isFinite() && yMinus.isFinite()) {
+            (yPlus - yMinus) / (2.0 * h)
+        } else {
+            Double.NaN
+        }
+    }
+
+    fun secondDerivativeAt(
+        x: Double,
+        angleMode: AngleMode = AngleMode.RAD,
+        a: Double = 1.0,
+        b: Double = 1.0,
+        y: Double = 0.0,
+        v0: Double = 20.0,
+        theta: Double = Math.PI / 4.0,
+        g: Double = 9.81,
+    ): Double {
+        val h = 1e-4
+        val yPlus = evaluate(x + h, angleMode, 0.0, a, b, y, v0, theta, g)
+        val yCenter = evaluate(x, angleMode, 0.0, a, b, y, v0, theta, g)
+        val yMinus = evaluate(x - h, angleMode, 0.0, a, b, y, v0, theta, g)
+        return if (yPlus.isFinite() && yCenter.isFinite() && yMinus.isFinite()) {
+            (yPlus - 2.0 * yCenter + yMinus) / (h * h)
+        } else {
+            Double.NaN
+        }
+    }
+}
+
+internal sealed interface ExprNode {
+    fun eval(
+        x: Double,
+        y: Double,
+        angleMode: AngleMode,
+        ans: Double,
+        a: Double,
+        b: Double,
+        v0: Double,
+        theta: Double,
+        g: Double,
+    ): Double
+}
+
+private data class NumberNode(val value: Double) : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = value
+}
+
+private data object VariableXNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = x
+}
+
+private data object VariableYNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = y
+}
+
+private data object ParamANode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = a
+}
+
+private data object ParamBNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = b
+}
+
+private data object PhysicsV0Node : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = v0
+}
+
+private data object PhysicsThetaNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = theta
+}
+
+private data object PhysicsGNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = g
+}
+
+private data object AnsNode : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ) = ans
+}
+
+private data class UnaryNode(val op: Char, val operand: ExprNode) : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ): Double {
+        val v = operand.eval(x, y, angleMode, ans, a, b, v0, theta, g)
+        return when (op) {
+            '+' -> v
+            '-' -> -v
+            else -> Double.NaN
+        }
+    }
+}
+
+private data class FactorialNode(val operand: ExprNode) : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ): Double {
+        val v = operand.eval(x, y, angleMode, ans, a, b, v0, theta, g)
+        if (!v.isFinite() || v < 0.0 || v > 170.0 || v != floor(v)) return Double.NaN
+        var acc = 1.0
+        var i = 2
+        val n = v.toInt()
+        while (i <= n) {
+            acc *= i
+            i++
+        }
+        return acc
+    }
+}
+
+private data class BinaryNode(val op: Char, val left: ExprNode, val right: ExprNode) : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ): Double {
+        val l = left.eval(x, y, angleMode, ans, a, b, v0, theta, g)
+        val r = right.eval(x, y, angleMode, ans, a, b, v0, theta, g)
+        return when (op) {
+            '+' -> l + r
+            '-' -> l - r
+            '*' -> l * r
+            '/' -> if (abs(r) < 1e-15) Double.NaN else l / r
+            '^' -> l.pow(r)
+            '%' -> if (abs(r) < 1e-15) Double.NaN else l % r
+            else -> Double.NaN
+        }
+    }
+}
+
+private data class FunctionNode(val name: String, val args: List<ExprNode>) : ExprNode {
+    override fun eval(
+        x: Double, y: Double, angleMode: AngleMode, ans: Double,
+        a: Double, b: Double, v0: Double, theta: Double, g: Double,
+    ): Double {
+        if (args.isEmpty()) return Double.NaN
+        val v = args[0].eval(x, y, angleMode, ans, a, b, v0, theta, g)
+        val v2 = if (args.size >= 2) args[1].eval(x, y, angleMode, ans, a, b, v0, theta, g) else Double.NaN
+        val toRad = if (angleMode == AngleMode.DEG) Math.PI / 180.0 else 1.0
+        val fromRad = if (angleMode == AngleMode.DEG) 180.0 / Math.PI else 1.0
+        return when (name) {
+            "sin" -> sin(v * toRad)
+            "cos" -> cos(v * toRad)
+            "tan" -> {
+                val c = cos(v * toRad)
+                if (abs(c) < 1e-9) Double.NaN else sin(v * toRad) / c
+            }
+            "csc" -> {
+                val s = sin(v * toRad)
+                if (abs(s) < 1e-9) Double.NaN else 1.0 / s
+            }
+            "sec" -> {
+                val c = cos(v * toRad)
+                if (abs(c) < 1e-9) Double.NaN else 1.0 / c
+            }
+            "cot" -> {
+                val s = sin(v * toRad)
+                if (abs(s) < 1e-9) Double.NaN else cos(v * toRad) / s
+            }
+            "asin", "arcsin" -> if (v < -1.0 || v > 1.0) Double.NaN else asin(v) * fromRad
+            "acos", "arccos" -> if (v < -1.0 || v > 1.0) Double.NaN else acos(v) * fromRad
+            "atan", "arctan" -> atan(v) * fromRad
+            "sinh" -> sinh(v)
+            "cosh" -> cosh(v)
+            "tanh" -> tanh(v)
+            "sqrt", "√" -> if (v < 0.0) Double.NaN else sqrt(v)
+            "cbrt" -> cbrt(v)
+            "abs" -> abs(v)
+            "ln" -> if (v <= 0.0) Double.NaN else ln(v)
+            "log" -> if (v <= 0.0) Double.NaN else log10(v)
+            "exp" -> exp(v)
+            "floor" -> floor(v)
+            "ceil" -> ceil(v)
+            "round" -> round(v)
+            "sign" -> sign(v)
+            "min" -> if (v2.isFinite()) min(v, v2) else v
+            "max" -> if (v2.isFinite()) max(v, v2) else v
+            "pow" -> if (v2.isFinite()) v.pow(v2) else Double.NaN
+            "mod" -> if (!v2.isFinite() || abs(v2) < 1e-15) Double.NaN else v % v2
+            else -> Double.NaN
+        }
+    }
+}
+
+object ExpressionEngine {
+
+    private val functions = setOf(
+        "sin", "cos", "tan", "csc", "sec", "cot",
+        "asin", "acos", "atan", "arcsin", "arccos", "arctan",
+        "sinh", "cosh", "tanh",
+        "sqrt", "cbrt", "abs", "ln", "log", "exp",
+        "floor", "ceil", "round", "sign",
+        "min", "max", "pow", "mod",
+    )
+
+    private val sortedFunctions = functions.sortedByDescending { it.length }
+
+    private val constants = mapOf(
+        "pi" to Math.PI,
+        "e" to Math.E,
+        "tau" to (2.0 * Math.PI),
+        "phi" to ((1.0 + sqrt(5.0)) / 2.0),
+    )
+
+    private const val MAX_LENGTH = 500
+
+    private val sortedConstants = constants.keys.sortedByDescending { it.length }
+
+    private val multiVariables = listOf("theta", "ans", "v0")
+
+    private val singleVariables = setOf("x", "y", "t", "a", "b", "g")
+
+    private sealed interface Token {
+        data class Number(val value: Double) : Token
+        data class Ident(val name: String) : Token
+        data class Op(val char: Char) : Token
+        data object LParen : Token
+        data object RParen : Token
+        data object Comma : Token
+    }
+
+    private fun normalizeSymbols(raw: String): String {
+        return raw.trim()
+            .replace("×", "*")
+            .replace("·", "*")
+            .replace("÷", "/")
+            .replace("−", "-")
+            .replace("–", "-")
+            .replace("≤", "<=")
+            .replace("≥", ">=")
+            .replace("π", "pi")
+            .replace("θ", "theta")
+            .replace("v₀", "v0")
+            .replace("√(", "sqrt(")
+            .replace("√", "sqrt")
+            .replace("²", "^2")
+            .replace("³", "^3")
+    }
+
+    fun normalizeInput(raw: String): String {
+        var s = normalizeSymbols(raw)
+        // Strip leading "y =", "y <=", "f(x) =", "z =", etc.
+        s = s.replace(
+            Regex("^(y|z|f\\(x(?:,y)?\\)|g\\(x(?:,y)?\\)|h\\(x\\))\\s*(<=|>=|<|>|=)\\s*", RegexOption.IGNORE_CASE),
+            "",
+        )
+
+        val eqIdx = s.indexOf('=')
+        if (eqIdx > 0 && !s.contains("<=") && !s.contains(">=")) {
+            val lhs = s.substring(0, eqIdx).trim()
+            val rhs = s.substring(eqIdx + 1).trim()
+            if (lhs.isNotEmpty() && rhs.isNotEmpty()) {
+                s = "($lhs)-($rhs)"
+            }
+        } else {
+            val compMatch = Regex("^(.+?)\\s*(<=|>=|<|>)\\s*(.+)$").matchEntire(s)
+            if (compMatch != null) {
+                val lhs = compMatch.groupValues[1].trim()
+                val rhs = compMatch.groupValues[3].trim()
+                if (lhs.isNotEmpty() && rhs.isNotEmpty()) {
+                    s = if (lhs.equals("0", true)) rhs else "($lhs)-($rhs)"
+                }
+            }
+        }
+        return s
+    }
+
+    fun parse(raw: String): ParseResult {
+        val cleaned = normalizeInput(raw)
+        if (cleaned.isBlank()) {
+            return ParseResult.Error("Enter an expression")
+        }
+        return parsePureExpression(cleaned)
+    }
+
+    fun parseRelation(raw: String): RelationParseResult {
+        val s = normalizeSymbols(raw)
+        if (s.isBlank()) {
+            return RelationParseResult.Error("Enter an expression")
+        }
+
+        val ineqMatch = Regex("^(.*?)(<=|>=|<|>)(.*)$").matchEntire(s)
+        if (ineqMatch != null) {
+            val lhs = ineqMatch.groupValues[1].trim()
+            val opStr = ineqMatch.groupValues[2]
+            val rhs = ineqMatch.groupValues[3].trim()
+            if (lhs.isEmpty() || rhs.isEmpty()) {
+                return RelationParseResult.Error("Incomplete inequality")
+            }
+            val op = when (opStr) {
+                "<" -> InequalityOp.LT
+                "<=" -> InequalityOp.LE
+                ">" -> InequalityOp.GT
+                else -> InequalityOp.GE
+            }
+            return when (val compiled = parsePureExpression("($lhs)-($rhs)")) {
+                is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.Inequality(op, compiled.expression))
+                is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+            }
+        }
+
+        val eqIdx = s.indexOf('=')
+        if (eqIdx != -1) {
+            val lhsRaw = s.substring(0, eqIdx).trim()
+            val rhsRaw = s.substring(eqIdx + 1).trim()
+            if (rhsRaw.isEmpty()) return RelationParseResult.Error("Incomplete equation")
+
+            if (Regex("^(z|f\\s*\\(\\s*x\\s*,\\s*y\\s*\\)|g\\s*\\(\\s*x\\s*,\\s*y\\s*\\))$", RegexOption.IGNORE_CASE).matches(lhsRaw)) {
+                return when (val compiled = parsePureExpression(rhsRaw)) {
+                    is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.ZOfXY(compiled.expression))
+                    is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+                }
+            }
+            if (Regex("^(y|f\\s*\\(\\s*x\\s*\\)|g\\s*\\(\\s*x\\s*\\)|h\\s*\\(\\s*x\\s*\\)|p\\s*\\(\\s*x\\s*\\)|q\\s*\\(\\s*x\\s*\\)|r\\s*\\(\\s*x\\s*\\))$", RegexOption.IGNORE_CASE).matches(lhsRaw)) {
+                return when (val compiled = parsePureExpression(rhsRaw)) {
+                    is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.YOfX(compiled.expression))
+                    is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+                }
+            }
+            if (lhsRaw.equals("x", ignoreCase = true)) {
+                return when (val compiled = parsePureExpression(rhsRaw)) {
+                    is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.XOfY(compiled.expression))
+                    is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+                }
+            }
+            if (lhsRaw.isEmpty()) return RelationParseResult.Error("Incomplete equation")
+            return when (val compiled = parsePureExpression("($lhsRaw)-($rhsRaw)")) {
+                is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.Implicit(compiled.expression))
+                is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+            }
+        }
+
+        return when (val compiled = parsePureExpression(s)) {
+            is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.YOfX(compiled.expression))
+            is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+        }
+    }
+
+    private fun parsePureExpression(expr: String): ParseResult {
+        if (expr.isBlank()) return ParseResult.Error("Enter an expression")
+        if (expr.length > MAX_LENGTH) return ParseResult.Error("Expression is too long")
+        return try {
+            val tokens = insertImplicitMultiplication(tokenize(expr))
+            val parser = Parser(tokens)
+            val root = parser.parseExpression()
+            if (!parser.isAtEnd()) {
+                ParseResult.Error("Unexpected token near end")
+            } else {
+                ParseResult.Success(CompiledExpression(root))
+            }
+        } catch (e: ParseException) {
+            ParseResult.Error(e.message ?: "Invalid expression")
+        }
+    }
+
+    fun evaluateScalar(
+        raw: String,
+        angleMode: AngleMode = AngleMode.RAD,
+        ans: Double = 0.0,
+        a: Double = 1.0,
+        b: Double = 1.0,
+    ): Result<Double> {
+        return when (val parsed = parse(raw)) {
+            is ParseResult.Error -> Result.failure(IllegalArgumentException(parsed.message))
+            is ParseResult.Success -> {
+                val value = parsed.expression.evaluate(0.0, angleMode, ans, a, b)
+                if (value.isFinite()) Result.success(value)
+                else Result.failure(ArithmeticException("Undefined result"))
+            }
+        }
+    }
+
+    fun formatNumber(value: Double, maxDecimals: Int = 4): String {
+        if (!value.isFinite()) return "undefined"
+        val rounded = if (abs(value) < 1e-10) 0.0 else value
+        if (abs(rounded) >= 1e7 || (abs(rounded) > 0 && abs(rounded) < 1e-4)) {
+            return String.format(java.util.Locale.US, "%.3e", rounded)
+        }
+        val formatted = String.format(java.util.Locale.US, "%.${maxDecimals}f", rounded)
+        return formatted.trimEnd('0').trimEnd('.').ifEmpty { "0" }
+    }
+
+    fun formatValue(
+        value: Double,
+        formatMode: NumberFormatMode,
+        decimals: Int = 4,
+        fixedDecimals: Boolean = true,
+        allowPi: Boolean = false,
+        angleMode: AngleMode = AngleMode.RAD,
+        maxDenominator: Int = 20,
+        maxError: Double = 0.002,
+        piTolerance: Double = 0.001,
+    ): String {
+        if (!value.isFinite()) return "undefined"
+        val clean = if (abs(value) < 1e-10) 0.0 else value
+        if (formatMode == NumberFormatMode.FRAC) {
+            if (abs(clean) < 1e-6) return "0"
+            if (allowPi && angleMode == AngleMode.RAD) {
+                for (d in intArrayOf(1, 2, 3, 4, 6)) {
+                    val k = round((clean * d) / Math.PI).toInt()
+                    if (k != 0 && abs(clean - (k * Math.PI) / d) < piTolerance) {
+                        val sign = if (k < 0) "-" else ""
+                        val ak = abs(k)
+                        val numStr = if (ak == 1) "π" else "${ak}π"
+                        val mark = if (abs(clean - (k * Math.PI) / d) > 1e-9) "≈" else ""
+                        return if (d == 1) "$mark$sign$numStr" else "$mark$sign$numStr/$d"
+                    }
+                }
+            }
+            val sign = if (clean < 0) "-" else ""
+            val absVal = abs(clean)
+            val intTol = if (maxDenominator >= 64) 1e-9 else 1e-4
+            val roundedInt = round(absVal)
+            if (abs(absVal - roundedInt) < intTol) {
+                return "$sign${roundedInt.toLong()}"
+            }
+            var bestP = 1L
+            var bestQ = 1L
+            var bestErr = Double.POSITIVE_INFINITY
+            for (q in 2..maxDenominator) {
+                val p = round(absVal * q).toLong()
+                val err = abs(absVal - p.toDouble() / q)
+                if (err < bestErr) {
+                    bestErr = err
+                    bestP = p
+                    bestQ = q.toLong()
+                }
+            }
+            if (bestErr < maxError && bestP > 0L) {
+                val g = gcd(bestP, bestQ)
+                val p = bestP / g
+                val q = bestQ / g
+                val mark = if (abs(absVal - p.toDouble() / q) > 1e-9) "≈" else ""
+                return if (q == 1L) "$mark$sign$p" else "$mark$sign$p/$q"
+            }
+        }
+        return if (fixedDecimals) {
+            if (abs(clean) >= 1e7) {
+                String.format(java.util.Locale.US, "%.3e", clean)
+            } else {
+                val rawStr = String.format(java.util.Locale.US, "%.${decimals}f", clean)
+                if (rawStr == "-0.${"0".repeat(decimals)}" || rawStr == "-0") {
+                    rawStr.removePrefix("-")
+                } else {
+                    rawStr
+                }
+            }
+        } else {
+            formatNumber(clean, decimals)
+        }
+    }
+
+    /** Full-precision text of a result, safe to put back into the input and reuse. */
+    fun toInputString(value: Double): String {
+        if (value == 0.0) return "0"
+        val magnitude = abs(value)
+        return if (magnitude >= 1e-9 && magnitude < 1e15) {
+            java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+        } else {
+            value.toString()
+        }
+    }
+
+    private fun gcd(x: Long, y: Long): Long {
+        var a = abs(x)
+        var b = abs(y)
+        while (b != 0L) {
+            val t = b
+            b = a % b
+            a = t
+        }
+        return if (a == 0L) 1L else a
+    }
+
+    private fun tokenize(input: String): List<Token> {
+        val tokens = mutableListOf<Token>()
+        var openBars = 0
+        var i = 0
+        while (i < input.length) {
+            val c = input[i]
+            when {
+                c.isWhitespace() -> i++
+                c.isDigit() || c == '.' -> {
+                    val start = i
+                    var hasDot = c == '.'
+                    i++
+                    while (i < input.length && (input[i].isDigit() || (input[i] == '.' && !hasDot))) {
+                        if (input[i] == '.') hasDot = true
+                        i++
+                    }
+                    // Scientific notation: 2e3, 1.5E-2. A bare "2e" or "2e^x" still means 2 * e.
+                    if (i < input.length && (input[i] == 'e' || input[i] == 'E')) {
+                        var j = i + 1
+                        if (j < input.length && (input[j] == '+' || input[j] == '-')) j++
+                        if (j < input.length && input[j].isDigit()) {
+                            while (j < input.length && input[j].isDigit()) j++
+                            i = j
+                        }
+                    }
+                    val numStr = input.substring(start, i)
+                    val num = numStr.toDoubleOrNull() ?: throw ParseException("Invalid number: $numStr")
+                    tokens.add(Token.Number(num))
+                }
+                c.isLetter() -> {
+                    val start = i
+                    while (i < input.length && input[i].isLetter()) i++
+                    // Capture physics velocity identifier `v0` (letter followed by single digit '0')
+                    if (i - start == 1 && input[start].lowercaseChar() == 'v' && i < input.length && input[i] == '0') {
+                        i++
+                        tokens.add(Token.Ident("v0"))
+                        continue
+                    }
+                    val word = input.substring(start, i).lowercase()
+                    if (word in functions || word in constants || word in multiVariables || word in singleVariables) {
+                        tokens.add(Token.Ident(word))
+                    } else {
+                        splitIdentifier(word, tokens)
+                    }
+                }
+                c in "+-*/^!%" -> {
+                    tokens.add(Token.Op(c))
+                    i++
+                }
+                c == '(' -> {
+                    tokens.add(Token.LParen)
+                    i++
+                }
+                c == ')' -> {
+                    tokens.add(Token.RParen)
+                    i++
+                }
+                c == ',' -> {
+                    tokens.add(Token.Comma)
+                    i++
+                }
+                c == '|' -> {
+                    val prev = tokens.lastOrNull()
+                    // A bar after a value closes the open one; with none open, "2|x|" starts a new one.
+                    val opens = openBars == 0 || prev == null || (prev is Token.Op && prev.char != '!') ||
+                        prev == Token.LParen || prev == Token.Comma ||
+                        (prev is Token.Ident && prev.name in functions)
+                    if (opens) {
+                        openBars++
+                        tokens.add(Token.Ident("abs"))
+                        tokens.add(Token.LParen)
+                    } else {
+                        openBars--
+                        tokens.add(Token.RParen)
+                    }
+                    i++
+                }
+                else -> throw ParseException("Unexpected symbol '$c'")
+            }
+        }
+        return tokens
+    }
+
+    private fun splitIdentifier(word: String, out: MutableList<Token>) {
+        var remaining = word
+        while (remaining.isNotEmpty()) {
+            val matchedFn = sortedFunctions.firstOrNull { remaining.startsWith(it) }
+            if (matchedFn != null) {
+                out.add(Token.Ident(matchedFn))
+                remaining = remaining.removePrefix(matchedFn)
+                continue
+            }
+            val matchedMulti = multiVariables.firstOrNull { remaining.startsWith(it) }
+            if (matchedMulti != null) {
+                out.add(Token.Ident(matchedMulti))
+                remaining = remaining.removePrefix(matchedMulti)
+                continue
+            }
+            val matchedConst = sortedConstants.firstOrNull { remaining.startsWith(it) }
+            if (matchedConst != null) {
+                out.add(Token.Ident(matchedConst))
+                remaining = remaining.removePrefix(matchedConst)
+                continue
+            }
+            val ch = remaining.first().toString()
+            if (ch in singleVariables) {
+                out.add(Token.Ident(ch))
+                remaining = remaining.removePrefix(ch)
+                continue
+            }
+            throw ParseException("Unknown identifier '$word'")
+        }
+    }
+
+    private fun insertImplicitMultiplication(raw: List<Token>): List<Token> {
+        if (raw.size <= 1) return raw
+        val result = mutableListOf<Token>()
+        for (i in raw.indices) {
+            val current = raw[i]
+            result.add(current)
+            if (i + 1 < raw.size) {
+                val next = raw[i + 1]
+                val currentEndsValue = current is Token.Number ||
+                    current is Token.RParen ||
+                    (current is Token.Op && current.char == '!') ||
+                    (current is Token.Ident && current.name !in functions)
+                val nextStartsValue = next is Token.Number ||
+                    next is Token.LParen ||
+                    next is Token.Ident
+                if (currentEndsValue && nextStartsValue) {
+                    result.add(Token.Op('*'))
+                }
+            }
+        }
+        return result
+    }
+
+    private class ParseException(message: String) : RuntimeException(message)
+
+    private class Parser(private val tokens: List<Token>) {
+        private var pos = 0
+
+        fun isAtEnd() = pos >= tokens.size
+
+        private fun peek(): Token? = if (pos < tokens.size) tokens[pos] else null
+
+        private fun consume(): Token = tokens[pos++]
+
+        fun parseExpression(): ExprNode = parseAddSub()
+
+        private fun parseAddSub(): ExprNode {
+            var left = parseMulDiv()
+            while (true) {
+                val t = peek()
+                if (t is Token.Op && (t.char == '+' || t.char == '-')) {
+                    consume()
+                    val right = parseMulDiv()
+                    left = BinaryNode(t.char, left, right)
+                } else {
+                    break
+                }
+            }
+            return left
+        }
+
+        private fun parseMulDiv(): ExprNode {
+            var left = parseUnary()
+            while (true) {
+                val t = peek()
+                if (t is Token.Op && (t.char == '*' || t.char == '/' || t.char == '%')) {
+                    consume()
+                    val right = parseUnary()
+                    left = BinaryNode(t.char, left, right)
+                } else {
+                    break
+                }
+            }
+            return left
+        }
+
+        private fun parseUnary(): ExprNode {
+            val t = peek()
+            if (t is Token.Op && (t.char == '+' || t.char == '-')) {
+                consume()
+                return UnaryNode(t.char, parseUnary())
+            }
+            return parsePower()
+        }
+
+        private fun parsePower(): ExprNode {
+            val base = parsePostfix()
+            val t = peek()
+            if (t is Token.Op && t.char == '^') {
+                consume()
+                val exponent = parseUnary()
+                return BinaryNode('^', base, exponent)
+            }
+            return base
+        }
+
+        private fun parsePostfix(): ExprNode {
+            var node = parsePrimary()
+            while (true) {
+                val t = peek()
+                if (t is Token.Op && t.char == '!') {
+                    consume()
+                    node = FactorialNode(node)
+                } else {
+                    break
+                }
+            }
+            return node
+        }
+
+        private fun parsePrimary(): ExprNode {
+            val t = peek() ?: throw ParseException("Incomplete expression")
+            return when (t) {
+                is Token.Number -> {
+                    consume()
+                    NumberNode(t.value)
+                }
+                is Token.LParen -> {
+                    consume()
+                    val inner = parseExpression()
+                    if (peek() !is Token.RParen) {
+                        throw ParseException("Missing closing ')'")
+                    }
+                    consume()
+                    inner
+                }
+                is Token.Ident -> {
+                    consume()
+                    when {
+                        t.name == "x" || t.name == "t" -> VariableXNode
+                        t.name == "y" -> VariableYNode
+                        t.name == "a" -> ParamANode
+                        t.name == "b" -> ParamBNode
+                        t.name == "v0" -> PhysicsV0Node
+                        t.name == "theta" -> PhysicsThetaNode
+                        t.name == "g" -> PhysicsGNode
+                        t.name == "ans" -> AnsNode
+                        t.name in constants -> NumberNode(constants.getValue(t.name))
+                        t.name in functions -> {
+                            val args = mutableListOf<ExprNode>()
+                            if (peek() is Token.LParen) {
+                                consume()
+                                args.add(parseExpression())
+                                while (peek() is Token.Comma) {
+                                    consume()
+                                    args.add(parseExpression())
+                                }
+                                if (peek() !is Token.RParen) {
+                                    throw ParseException("Missing ')' after ${t.name}(...")
+                                }
+                                consume()
+                            } else {
+                                args.add(parseUnary())
+                            }
+                            FunctionNode(t.name, args)
+                        }
+                        else -> throw ParseException("Unknown '${t.name}'")
+                    }
+                }
+                else -> throw ParseException("Invalid syntax")
+            }
+        }
+    }
+}
+===== END FILE: app/src/main/java/com/example/math/ExpressionEngine.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/math/GraphAnalysisEngine.kt =====
+package com.example.math
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+
+object GraphAnalysisEngine {
+
+    suspend fun analyzeCurve(
+        curve: PlotCurve,
+        viewport: GraphViewport,
+        angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
+    ): CurveAnalysisResult? = withContext(Dispatchers.Default) {
+        val parsed = ExpressionEngine.parseRelation(curve.expression)
+        if (parsed !is RelationParseResult.Success) return@withContext null
+        val compiled = when (val rel = parsed.relation) {
+            is ParsedRelation.YOfX -> rel.expression
+            is ParsedRelation.ZOfXY -> rel.expression
+            else -> return@withContext null
+        }
+        analyzeCompiled(
+            curveId = curve.id,
+            curveLabel = curve.label,
+            expression = curve.expression,
+            compiled = compiled,
+            viewport = viewport,
+            angleMode = angleMode,
+            paramA = paramA,
+            paramB = paramB,
+        )
+    }
+
+    fun analyzeCompiled(
+        curveId: String,
+        curveLabel: String,
+        expression: String,
+        compiled: CompiledExpression,
+        viewport: GraphViewport,
+        angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
+    ): CurveAnalysisResult {
+        val xMin = viewport.xMin
+        val xMax = viewport.xMax
+        val span = viewport.xSpan.coerceAtLeast(1e-6)
+
+        val scanSteps = 240
+        val dx = span / scanSteps
+        val roots = mutableListOf<Double>()
+        val extrema = mutableListOf<ExtremumPoint>()
+
+        var minY = Double.POSITIVE_INFINITY
+        var maxY = Double.NEGATIVE_INFINITY
+
+        var prevX = xMin
+        var prevY = compiled.evaluate(prevX, angleMode, 0.0, paramA, paramB)
+        var prevSlope = compiled.derivativeAt(prevX, angleMode, paramA, paramB)
+
+        if (prevY.isFinite()) {
+            minY = minOf(minY, prevY)
+            maxY = maxOf(maxY, prevY)
+            if (abs(prevY) < 1e-7) {
+                roots.add(prevX)
+            }
+        }
+
+        for (i in 1..scanSteps) {
+            val currX = xMin + i * dx
+            val currY = compiled.evaluate(currX, angleMode, 0.0, paramA, paramB)
+            val currSlope = compiled.derivativeAt(currX, angleMode, paramA, paramB)
+
+            if (currY.isFinite()) {
+                minY = minOf(minY, currY)
+                maxY = maxOf(maxY, currY)
+            }
+
+            if (prevY.isFinite() && currY.isFinite()) {
+                if (prevY * currY < 0.0) {
+                    val root = bisectRoot(compiled, angleMode, prevX, currX, paramA, paramB)
+                    if (root != null) addUniqueRoot(roots, root)
+                } else if (abs(currY) < 1e-6) {
+                    addUniqueRoot(roots, currX)
+                }
+            }
+
+            if (prevSlope.isFinite() && currSlope.isFinite() && prevY.isFinite() && currY.isFinite()) {
+                val looksContinuous = abs(currY - prevY) < maxOf(25.0, viewport.ySpan * 3.0)
+                if (looksContinuous) {
+                    if (prevSlope * currSlope < 0.0) {
+                        val extX = bisectDerivativeRoot(compiled, angleMode, prevX, currX, paramA, paramB)
+                        if (extX != null) {
+                            val extY = compiled.evaluate(extX, angleMode, 0.0, paramA, paramB)
+                            if (extY.isFinite()) {
+                                val isMax = prevSlope > 0.0 && currSlope < 0.0
+                                if (extrema.none { abs(it.x - extX) < 1e-3 }) {
+                                    extrema.add(ExtremumPoint(extX, extY, isMax))
+                                }
+                            }
+                        }
+                    } else if (abs(currSlope) < 1e-6 && i < scanSteps) {
+                        val eps = dx * 0.25
+                        val leftS = compiled.derivativeAt(currX - eps, angleMode, paramA, paramB)
+                        val rightS = compiled.derivativeAt(currX + eps, angleMode, paramA, paramB)
+                        if (leftS.isFinite() && rightS.isFinite() && leftS * rightS < 0.0) {
+                            val isMax = leftS > 0.0 && rightS < 0.0
+                            val cleanX = if (abs(currX) < 1e-8) 0.0 else currX
+                            if (extrema.none { abs(it.x - cleanX) < 1e-3 }) {
+                                extrema.add(ExtremumPoint(cleanX, currY, isMax))
+                            }
+                        }
+                    }
+                }
+            }
+
+            prevX = currX
+            prevY = currY
+            prevSlope = currSlope
+        }
+
+        val integral = computeSimpsonIntegral(compiled, angleMode, xMin, xMax, subIntervals = 200, paramA, paramB)
+        val yIntercept = compiled.evaluate(0.0, angleMode, 0.0, paramA, paramB)
+
+        val tableSteps = 20
+        val tableRows = (0..tableSteps).map { i ->
+            val x = xMin + (i.toDouble() / tableSteps) * span
+            val y = compiled.evaluate(x, angleMode, 0.0, paramA, paramB)
+            val m = compiled.derivativeAt(x, angleMode, paramA, paramB)
+            FunctionTableRow(x = x, y = y, slope = m)
+        }
+
+        return CurveAnalysisResult(
+            curveId = curveId,
+            curveLabel = curveLabel,
+            expression = expression,
+            roots = roots.take(8),
+            extrema = extrema.take(8),
+            integral = integral,
+            yIntercept = yIntercept,
+            minY = if (minY.isFinite()) minY else Double.NaN,
+            maxY = if (maxY.isFinite()) maxY else Double.NaN,
+            tableRows = tableRows,
+        )
+    }
+
+    private fun extractFunctionOfX(raw: String): CompiledExpression? {
+        val parsed = ExpressionEngine.parseRelation(raw)
+        if (parsed !is RelationParseResult.Success) return null
+        return when (val rel = parsed.relation) {
+            is ParsedRelation.YOfX -> rel.expression
+            is ParsedRelation.ZOfXY -> rel.expression
+            else -> null
+        }
+    }
+
+    fun inspectPoint(
+        primaryCurve: PlotCurve,
+        secondaryCurve: PlotCurve?,
+        x: Double,
+        viewport: GraphViewport,
+        angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
+    ): PointInspectionResult? {
+        val parsedPrimary = extractFunctionOfX(primaryCurve.expression) ?: return null
+        val parsedSecondary = secondaryCurve
+            ?.takeIf { it.isVisible && it.expression.isNotBlank() && it.id != primaryCurve.id }
+            ?.let { extractFunctionOfX(it.expression) }
+
+        val tStart = System.nanoTime()
+
+        val fx = parsedPrimary.evaluate(x, angleMode, 0.0, paramA, paramB)
+        val dy = parsedPrimary.derivativeAt(x, angleMode, paramA, paramB)
+        val d2y = parsedPrimary.secondDerivativeAt(x, angleMode, paramA, paramB)
+
+        val scanSteps = 240
+        val xMin = viewport.xMin
+        val xMax = viewport.xMax
+        val span = (xMax - xMin).coerceAtLeast(1e-6)
+        val dx = span / scanSteps
+
+        val roots = mutableListOf<Double>()
+        val intersections = mutableListOf<Double>()
+        var branchCount = 0
+        var inBranch = false
+
+        var prevX = xMin
+        var prevY = parsedPrimary.evaluate(prevX, angleMode, 0.0, paramA, paramB)
+        var prevDiff = parsedSecondary?.let { prevY - it.evaluate(prevX, angleMode, 0.0, paramA, paramB) } ?: Double.NaN
+        if (prevY.isFinite()) {
+            inBranch = true
+            branchCount = 1
+            if (abs(prevY) < 1e-7) addUniqueRoot(roots, prevX)
+        }
+
+        for (i in 1..scanSteps) {
+            val currX = xMin + i * dx
+            val currY = parsedPrimary.evaluate(currX, angleMode, 0.0, paramA, paramB)
+            val currDiff = parsedSecondary?.let { currY - it.evaluate(currX, angleMode, 0.0, paramA, paramB) } ?: Double.NaN
+
+            val jumpTooLarge = prevY.isFinite() && currY.isFinite() && abs(currY - prevY) > maxOf(25.0, viewport.ySpan * 3.0)
+            if (currY.isFinite()) {
+                if (!inBranch || jumpTooLarge) {
+                    branchCount++
+                    inBranch = true
+                }
+            } else {
+                inBranch = false
+            }
+
+            if (prevY.isFinite() && currY.isFinite()) {
+                if (prevY * currY < 0.0) {
+                    bisectRoot(parsedPrimary, angleMode, prevX, currX, paramA, paramB)?.let { addUniqueRoot(roots, it) }
+                } else if (abs(currY) < 1e-6) {
+                    addUniqueRoot(roots, currX)
+                }
+            }
+
+            if (parsedSecondary != null && prevDiff.isFinite() && currDiff.isFinite()) {
+                val diffJump = abs(currDiff - prevDiff)
+                if (diffJump < maxOf(25.0, viewport.ySpan * 3.0)) {
+                    if (prevDiff * currDiff < 0.0) {
+                        bisectIntersection(parsedPrimary, parsedSecondary, angleMode, prevX, currX, paramA, paramB)
+                            ?.let { addUniqueRoot(intersections, it) }
+                    } else if (abs(currDiff) < 1e-6) {
+                        addUniqueRoot(intersections, currX)
+                    }
+                }
+            }
+
+            prevX = currX
+            prevY = currY
+            prevDiff = currDiff
+        }
+
+        val stepOffset = if (angleMode == AngleMode.DEG) 5.0 else 0.1
+        val samples = listOf(-stepOffset, 0.0, stepOffset).map { offset ->
+            val xi = x + offset
+            InspectionSampleRow(
+                x = xi,
+                fx = parsedPrimary.evaluate(xi, angleMode, 0.0, paramA, paramB),
+                gx = parsedSecondary?.evaluate(xi, angleMode, 0.0, paramA, paramB),
+                isCenter = offset == 0.0,
+            )
+        }
+
+        val elapsedMs = ((System.nanoTime() - tStart) / 1_000_000.0).coerceAtLeast(0.1)
+
+        return PointInspectionResult(
+            curveLabel = primaryCurve.label,
+            expression = primaryCurve.expression,
+            x = x,
+            fx = fx,
+            derivative = dy,
+            secondDerivative = d2y,
+            nearestRoot = roots.minByOrNull { abs(it - x) },
+            intersectionX = intersections.minByOrNull { abs(it - x) },
+            secondCurveLabel = if (parsedSecondary != null) secondaryCurve?.label else null,
+            secondCurveExpression = if (parsedSecondary != null) secondaryCurve?.expression else null,
+            samples = samples,
+            branchCount = branchCount.coerceAtLeast(1),
+            sampleCount = scanSteps + 1 + (if (parsedSecondary != null) scanSteps + 1 else 0),
+            computeTimeMs = elapsedMs,
+        )
+    }
+
+    fun buildSummaryBadge(
+        curves: List<PlotCurve>,
+        viewport: GraphViewport,
+        angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
+    ): String {
+        val primary = curves.firstOrNull { it.isVisible && it.expression.isNotBlank() }
+            ?: return "No active curves"
+        val parsed = ExpressionEngine.parseRelation(primary.expression)
+        if (parsed !is RelationParseResult.Success) return "Syntax check pending"
+        val compiled = when (val rel = parsed.relation) {
+            is ParsedRelation.YOfX -> rel.expression
+            is ParsedRelation.ZOfXY -> return "3D surface · z(x, y)"
+            is ParsedRelation.XOfY -> return "Relation · x = f(y)"
+            is ParsedRelation.Implicit -> return "Implicit contour · F(x, y) = 0"
+            is ParsedRelation.Inequality -> return "Region ${rel.op.symbol} boundary"
+        }
+        val result = analyzeCompiled(
+            paramA = paramA,
+            paramB = paramB,
+            curveId = primary.id,
+            curveLabel = primary.label,
+            expression = primary.expression,
+            compiled = compiled,
+            viewport = viewport,
+            angleMode = angleMode,
+        )
+        val rootPart = when (result.roots.size) {
+            0 -> "0 roots"
+            1 -> "1 root"
+            else -> "${result.roots.size} roots"
+        }
+        val intPart = if (result.integral.isFinite()) {
+            "∫ = ${ExpressionEngine.formatNumber(result.integral, 2)}"
+        } else {
+            "discontinuous"
+        }
+        val extPart = if (result.extrema.isNotEmpty()) {
+            " · ${result.extrema.size} extrema"
+        } else {
+            ""
+        }
+        return "$rootPart · $intPart$extPart"
+    }
+
+    private fun addUniqueRoot(roots: MutableList<Double>, candidate: Double) {
+        val clean = if (abs(candidate) < 1e-8) 0.0 else candidate
+        if (roots.none { abs(it - clean) < 1e-3 }) {
+            roots.add(clean)
+        }
+    }
+
+    private fun bisectRoot(
+        compiled: CompiledExpression,
+        angleMode: AngleMode,
+        leftStart: Double,
+        rightStart: Double,
+        paramA: Double,
+        paramB: Double,
+    ): Double? {
+        var a = leftStart
+        var b = rightStart
+        var fa = compiled.evaluate(a, angleMode, 0.0, paramA, paramB)
+        val fb = compiled.evaluate(b, angleMode, 0.0, paramA, paramB)
+        if (!fa.isFinite() || !fb.isFinite() || fa * fb > 0.0) return null
+        // At a real root |f| shrinks towards zero. At a pole or a step it does not.
+        val tolerance = 1e-6 * maxOf(1.0, abs(fa), abs(fb))
+        repeat(60) {
+            val mid = 0.5 * (a + b)
+            val fm = compiled.evaluate(mid, angleMode, 0.0, paramA, paramB)
+            if (!fm.isFinite()) return null
+            if (abs(fm) < 1e-10) return mid
+            if (fa * fm <= 0.0) {
+                b = mid
+            } else {
+                a = mid
+                fa = fm
+            }
+        }
+        val mid = 0.5 * (a + b)
+        val value = compiled.evaluate(mid, angleMode, 0.0, paramA, paramB)
+        return if (value.isFinite() && abs(value) <= tolerance) mid else null
+    }
+
+    private fun bisectIntersection(
+        f: CompiledExpression,
+        g: CompiledExpression,
+        angleMode: AngleMode,
+        leftStart: Double,
+        rightStart: Double,
+        paramA: Double,
+        paramB: Double,
+    ): Double? {
+        var a = leftStart
+        var b = rightStart
+        var fa = f.evaluate(a, angleMode, 0.0, paramA, paramB) - g.evaluate(a, angleMode, 0.0, paramA, paramB)
+        val fb = f.evaluate(b, angleMode, 0.0, paramA, paramB) - g.evaluate(b, angleMode, 0.0, paramA, paramB)
+        if (!fa.isFinite() || !fb.isFinite() || fa * fb > 0.0) return null
+        repeat(32) {
+            val mid = 0.5 * (a + b)
+            val fm = f.evaluate(mid, angleMode, 0.0, paramA, paramB) - g.evaluate(mid, angleMode, 0.0, paramA, paramB)
+            if (!fm.isFinite()) return null
+            if (abs(fm) < 1e-10) return mid
+            if (fa * fm <= 0.0) {
+                b = mid
+            } else {
+                a = mid
+                fa = fm
+            }
+        }
+        val finalMid = 0.5 * (a + b)
+        val finalVal = f.evaluate(finalMid, angleMode, 0.0, paramA, paramB) - g.evaluate(finalMid, angleMode, 0.0, paramA, paramB)
+        return if (finalVal.isFinite() && abs(finalVal) < 0.05) finalMid else null
+    }
+
+    private fun bisectDerivativeRoot(
+        compiled: CompiledExpression,
+        angleMode: AngleMode,
+        leftStart: Double,
+        rightStart: Double,
+        paramA: Double,
+        paramB: Double,
+    ): Double? {
+        var a = leftStart
+        var b = rightStart
+        var fa = compiled.derivativeAt(a, angleMode, paramA, paramB)
+        val fb = compiled.derivativeAt(b, angleMode, paramA, paramB)
+        if (!fa.isFinite() || !fb.isFinite() || fa * fb > 0.0) return null
+        repeat(28) {
+            val mid = 0.5 * (a + b)
+            val fm = compiled.derivativeAt(mid, angleMode, paramA, paramB)
+            if (!fm.isFinite()) return null
+            if (abs(fm) < 1e-8) return mid
+            if (fa * fm <= 0.0) {
+                b = mid
+            } else {
+                a = mid
+                fa = fm
+            }
+        }
+        return 0.5 * (a + b)
+    }
+
+    private fun computeSimpsonIntegral(
+        compiled: CompiledExpression,
+        angleMode: AngleMode,
+        a: Double,
+        b: Double,
+        subIntervals: Int,
+        paramA: Double,
+        paramB: Double,
+    ): Double {
+        val n = if (subIntervals % 2 == 0) subIntervals else subIntervals + 1
+        val h = (b - a) / n
+        val f0 = compiled.evaluate(a, angleMode, 0.0, paramA, paramB)
+        val fn = compiled.evaluate(b, angleMode, 0.0, paramA, paramB)
+        if (!f0.isFinite() || !fn.isFinite()) return Double.NaN
+        if (hasPole(compiled, angleMode, a, b, paramA, paramB)) return Double.NaN
+        var sum = f0 + fn
+        for (i in 1 until n) {
+            val x = a + i * h
+            val fx = compiled.evaluate(x, angleMode, 0.0, paramA, paramB)
+            if (!fx.isFinite()) return Double.NaN
+            sum += (if (i % 2 == 0) 2.0 else 4.0) * fx
+        }
+        return sum * (h / 3.0)
+    }
+
+    /** Searches around every sampled peak of |f| for a value that blows up. */
+    private fun hasPole(
+        compiled: CompiledExpression,
+        angleMode: AngleMode,
+        a: Double,
+        b: Double,
+        paramA: Double,
+        paramB: Double,
+    ): Boolean {
+        val samples = 2000
+        val h = (b - a) / samples
+        fun f(x: Double) = abs(compiled.evaluate(x, angleMode, 0.0, paramA, paramB))
+        val values = DoubleArray(samples + 1) { f(a + it * h) }
+        if (values.any { !it.isFinite() }) return true
+        for (i in 1 until samples) {
+            if (values[i] <= values[i - 1] || values[i] < values[i + 1]) continue
+            var lo = a + (i - 1) * h
+            var hi = a + (i + 1) * h
+            repeat(80) {
+                val m1 = lo + (hi - lo) / 3.0
+                val m2 = hi - (hi - lo) / 3.0
+                if (f(m1) < f(m2)) lo = m1 else hi = m2
+            }
+            val peak = f(0.5 * (lo + hi))
+            if (!peak.isFinite()) return true
+            if (peak > 1e7 && peak > 1e4 * maxOf(1.0, values[i - 1], values[i + 1])) return true
+        }
+        return false
+    }
+}
+===== END FILE: app/src/main/java/com/example/math/GraphAnalysisEngine.kt =====
+
+===== BEGIN FILE: app/src/test/java/com/example/RegressionTest.kt =====
+package com.example
+
+import com.example.math.AngleMode
+import com.example.math.EquationScannerEngine
+import com.example.math.ExpressionEngine
+import com.example.math.GraphAnalysisEngine
+import com.example.math.GraphViewport
+import com.example.math.NumberFormatMode
+import com.example.math.ParseResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RegressionTest {
+    private fun value(text: String) = ExpressionEngine.evaluateScalar(text).getOrThrow()
+
+    private fun analyze(text: String, viewport: GraphViewport) =
+        GraphAnalysisEngine.analyzeCompiled(
+            "id", "f", text,
+            (ExpressionEngine.parse(text) as ParseResult.Success).expression,
+            viewport, AngleMode.RAD,
+        )
+
+    @Test
+    fun scientificNotationAndReuse() {
+        assertEquals(2000.0, value("2e3"), 1e-9)
+        assertEquals(0.015, value("1.5e-2"), 1e-12)
+        assertEquals(2 * Math.E, value("2e"), 1e-12)
+        for (v in listOf(25_000_000.0, 1e-5, 2.5e20, -3e-12)) {
+            assertEquals(v + 1, value(ExpressionEngine.toInputString(v) + "+1"), 1e-9 * (1 + Math.abs(v)))
+        }
+    }
+
+    @Test
+    fun absoluteValueDepthAndSmallDivisors() {
+        assertEquals(1.0, value("||1-4|-2|"), 1e-12)
+        assertEquals(6.0, value("2|-3|"), 1e-12)
+        assertEquals(1e13, value("1/(10^-13)"), 1.0)
+        assertTrue(ExpressionEngine.parse("(".repeat(100000) + "1") is ParseResult.Error)
+        assertTrue(ExpressionEngine.parse("|x") is ParseResult.Error)
+    }
+
+    @Test
+    fun fractionsMarkApproximations() {
+        fun frac(v: Double, pi: Boolean) = ExpressionEngine.formatValue(v, NumberFormatMode.FRAC, allowPi = pi)
+        assertEquals("π", frac(Math.PI, true))
+        assertEquals("63/20", frac(3.15, true))
+        assertEquals("≈22/7", frac(Math.PI, false))
+    }
+
+    @Test
+    fun rootsAndIntegrals() {
+        val steep = analyze("100*x-50", GraphViewport(0.0, 0.0, 200.0, 10.0))
+        assertEquals(1, steep.roots.size)
+        assertEquals(0.5, steep.roots[0], 1e-6)
+        assertTrue(analyze("1/(x-0.01)", GraphViewport(0.0, 0.0, 16.0, 9.0)).roots.isEmpty())
+        assertTrue(analyze("1/(x-0.01)", GraphViewport(0.0, 0.0, 16.0, 9.0)).integral.isNaN())
+        assertTrue(analyze("1/(x-0.01)^2", GraphViewport(0.0, 0.0, 16.0, 9.0)).integral.isNaN())
+        assertEquals(0.0, analyze("floor(x)-0.5", GraphViewport(1.0, 0.0, 1.0, 9.0)).roots.size.toDouble(), 0.0)
+        assertEquals(16.0 / 3, analyze("x^2", GraphViewport(0.0, 0.0, 4.0, 9.0)).integral, 1e-6)
+    }
+
+    @Test
+    fun scannerKeepsTheExpression() {
+        fun first(line: String) = EquationScannerEngine.extractCandidates(line).firstOrNull()?.expression
+        assertEquals("x^2-4", first("Plot x^2 - 4"))
+        assertEquals("x^2-5x+6=0", first("Solve x^2-5x+6=0"))
+        assertEquals("sin(x)", first("Graph sin(x)"))
+        assertEquals("x^2+1", first("Example 3.1: y = x^2 + 1"))
+        assertEquals("x^2+1", first("Question 5 y = x^2 + 1"))
+        assertEquals("exp(x)", first("exp(x)"))
+    }
+}
+===== END FILE: app/src/test/java/com/example/RegressionTest.kt =====

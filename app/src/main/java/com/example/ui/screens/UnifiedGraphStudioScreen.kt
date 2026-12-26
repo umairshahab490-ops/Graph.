@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.BaselineShift
@@ -205,7 +206,7 @@ fun UnifiedGraphStudioScreen(
                                                 if (selected) extras.surfaceContainerLowest
                                                 else colorScheme.surface.copy(alpha = 0f),
                                             )
-                                            .clickable { onViewModeChange(mode) }
+                                            .clickable(role = Role.Button) { onViewModeChange(mode) }
                                             .testTag("unified_view_${mode.name.lowercase()}")
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
                                         contentAlignment = Alignment.Center,
@@ -459,7 +460,7 @@ fun UnifiedGraphStudioScreen(
                                     .minimumInteractiveComponentSize()
                                     .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onToggleWireframe)
+                                    .clickable(role = Role.Button, onClick = onToggleWireframe)
                                     .testTag("unified_toggle_wire_button"),
                             ) {
                                 Text(
@@ -734,7 +735,7 @@ private fun UnifiedInlineKeyboard(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onBackspace)
+                        .clickable(role = Role.Button, onClick = onBackspace)
                         .testTag("unified_kb_backspace"),
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
@@ -762,7 +763,7 @@ private fun UnifiedInlineKeyboard(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onDone)
+                        .clickable(role = Role.Button, onClick = onDone)
                         .testTag("unified_kb_plot"),
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
@@ -794,7 +795,7 @@ private fun InlineKbButton(
                 else Modifier
             )
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
             Text(

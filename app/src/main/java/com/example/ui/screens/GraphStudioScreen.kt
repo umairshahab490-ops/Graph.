@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -206,7 +209,7 @@ fun GraphStudioScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable(onClick = onToggleAngleMode)
+                            .clickable(role = Role.Button, onClick = onToggleAngleMode)
                             .testTag("studio_angle_mode_button"),
                     ) {
                         Text(
@@ -353,7 +356,7 @@ fun GraphStudioScreen(
                                 .minimumInteractiveComponentSize()
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onOpenScanner)
+                                .clickable(role = Role.Button, onClick = onOpenScanner)
                                 .testTag("studio_scan_button"),
                         ) {
                             Row(
@@ -386,7 +389,7 @@ fun GraphStudioScreen(
                                     RoundedCornerShape(999.dp),
                                 )
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable { showInlineKeyboard = !showInlineKeyboard }
+                                .clickable(role = Role.Button) { showInlineKeyboard = !showInlineKeyboard }
                                 .testTag("studio_inline_keypad_toggle"),
                         ) {
                             Row(
@@ -415,7 +418,7 @@ fun GraphStudioScreen(
                                 .minimumInteractiveComponentSize()
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onAddCurve)
+                                .clickable(role = Role.Button, onClick = onAddCurve)
                                 .testTag("studio_header_add_curve"),
                         ) {
                             Row(
@@ -464,7 +467,7 @@ fun GraphStudioScreen(
                                     .background(
                                         if (isSelected) extras.surfaceContainerLow else extras.surfaceContainerLowest
                                     )
-                                    .clickable { onSelectCurve(curve.id) }
+                                    .clickable(role = Role.Button) { onSelectCurve(curve.id) }
                                     .padding(horizontal = 12.dp, vertical = 2.dp),
                             ) {
                                 Row(
@@ -476,7 +479,8 @@ fun GraphStudioScreen(
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .clip(CircleShape)
-                                            .clickable { onCycleCurveColor(curve.id) },
+                                            .clickable(role = Role.Button) { onCycleCurveColor(curve.id) }
+                                            .semantics { contentDescription = "Change colour of ${curve.label}" },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Box(
@@ -601,7 +605,7 @@ fun GraphStudioScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(onClick = onAddCurve)
+                                .clickable(role = Role.Button, onClick = onAddCurve)
                                 .testTag("add_curve_button")
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -711,7 +715,7 @@ fun GraphStudioScreen(
                                 .minimumInteractiveComponentSize()
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { onAppendToken(insert) },
+                                .clickable(role = Role.Button) { onAppendToken(insert) },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
@@ -813,7 +817,7 @@ private fun StudioInlineEquationKeyboard(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onBackspace)
+                        .clickable(role = Role.Button, onClick = onBackspace)
                         .testTag("studio_inline_kb_backspace"),
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
@@ -850,7 +854,7 @@ private fun StudioInlineEquationKeyboard(
                         .weight(2f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onDone)
+                        .clickable(role = Role.Button, onClick = onDone)
                         .testTag("studio_inline_kb_done"),
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
@@ -894,7 +898,7 @@ private fun StudioKbKey(
                 else Modifier
             )
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
             Text(text = label, style = MonoSmallStyle, color = fg, maxLines = 1)
@@ -984,7 +988,7 @@ private fun StudioToolChip(
                 RoundedCornerShape(999.dp),
             )
             .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag),
     ) {
         Row(
@@ -1112,7 +1116,7 @@ private fun CurveAnalysisSheetContent(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onJumpToX(rootX) }
+                                    .clickable(role = Role.Button) { onJumpToX(rootX) }
                                     .testTag("analysis_root_chip_$idx"),
                             ) {
                                 Text(
@@ -1147,7 +1151,7 @@ private fun CurveAnalysisSheetContent(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onJumpToX(ext.x) },
+                                    .clickable(role = Role.Button) { onJumpToX(ext.x) },
                             ) {
                                 Text(
                                     text = "${if (ext.isMaximum) "Max" else "Min"} (${ExpressionEngine.formatNumber(ext.x, 2)}, ${ExpressionEngine.formatNumber(ext.y, 2)})",
@@ -1189,7 +1193,7 @@ private fun CurveAnalysisSheetContent(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onJumpToX(row.x) }
+                                    .clickable(role = Role.Button) { onJumpToX(row.x) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             ) {
                                 Text(ExpressionEngine.formatNumber(row.x, 2), style = MonoSmallStyle, color = colorScheme.onSurface, modifier = Modifier.weight(1f))
@@ -1251,7 +1255,7 @@ private fun BackgroundExportDialog(
                         .fillMaxWidth()
                         .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = exportJobState !is ExportJobState.Running) {
+                        .clickable(role = Role.Button, enabled = exportJobState !is ExportJobState.Running) {
                             onExport(ExportFormat.PNG)
                         }
                         .testTag("export_png_option"),
@@ -1276,7 +1280,7 @@ private fun BackgroundExportDialog(
                         .fillMaxWidth()
                         .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = exportJobState !is ExportJobState.Running) {
+                        .clickable(role = Role.Button, enabled = exportJobState !is ExportJobState.Running) {
                             onExport(ExportFormat.CSV)
                         }
                         .testTag("export_csv_option"),

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -146,7 +147,7 @@ fun NumberFormatToggle(
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (selected) extras.surfaceContainerLowest else colorScheme.surface.copy(alpha = 0f))
-                    .clickable { onModeChange(item) }
+                    .clickable(role = Role.Button) { onModeChange(item) }
                     .testTag("${testTagPrefix}_${item.name.lowercase()}")
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,

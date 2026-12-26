@@ -13,6 +13,7 @@ class GraphLabApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        ProjectAnalysisWorker.schedulePeriodicSync(this)
+        // Saving a project already queues analysis; remove the old 12-hour job from earlier installs.
+        ProjectAnalysisWorker.cancelPeriodicSync(this)
     }
 }

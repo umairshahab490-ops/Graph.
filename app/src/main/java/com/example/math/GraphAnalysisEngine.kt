@@ -77,15 +77,11 @@ object GraphAnalysisEngine {
             }
 
             if (prevY.isFinite() && currY.isFinite()) {
-                val jump = abs(currY - prevY)
-                val looksContinuous = jump < maxOf(25.0, viewport.ySpan * 3.0)
-                if (looksContinuous) {
-                    if (prevY * currY < 0.0) {
-                        val root = bisectRoot(compiled, angleMode, prevX, currX, paramA, paramB)
-                        if (root != null) addUniqueRoot(roots, root)
-                    } else if (abs(currY) < 1e-6) {
-                        addUniqueRoot(roots, currX)
-                    }
+                if (prevY * currY < 0.0) {
+                    val root = bisectRoot(compiled, angleMode, prevX, currX, paramA, paramB)
+                    if (root != null) addUniqueRoot(roots, root)
+                } else if (abs(currY) < 1e-6) {
+                    addUniqueRoot(roots, currX)
                 }
             }
 
@@ -213,7 +209,7 @@ object GraphAnalysisEngine {
                 inBranch = false
             }
 
-            if (prevY.isFinite() && currY.isFinite() && !jumpTooLarge) {
+            if (prevY.isFinite() && currY.isFinite()) {
                 if (prevY * currY < 0.0) {
                     bisectRoot(parsedPrimary, angleMode, prevX, currX, paramA, paramB)?.let { addUniqueRoot(roots, it) }
                 } else if (abs(currY) < 1e-6) {
@@ -273,6 +269,8 @@ object GraphAnalysisEngine {
         curves: List<PlotCurve>,
         viewport: GraphViewport,
         angleMode: AngleMode,
+        paramA: Double = 1.0,
+        paramB: Double = 1.0,
     ): String {
         val primary = curves.firstOrNull { it.isVisible && it.expression.isNotBlank() }
             ?: return "No active curves"
@@ -286,6 +284,8 @@ object GraphAnalysisEngine {
             is ParsedRelation.Inequality -> return "Region ${rel.op.symbol} boundary"
         }
         val result = analyzeCompiled(
+            paramA = paramA,
+            paramB = paramB,
             curveId = primary.id,
             curveLabel = primary.label,
             expression = primary.expression,
@@ -331,7 +331,9 @@ object GraphAnalysisEngine {
         var fa = compiled.evaluate(a, angleMode, 0.0, paramA, paramB)
         val fb = compiled.evaluate(b, angleMode, 0.0, paramA, paramB)
         if (!fa.isFinite() || !fb.isFinite() || fa * fb > 0.0) return null
-        repeat(32) {
+        // At a real root |f| shrinks towards zero. At a pole or a step it does not.
+        val tolerance = 1e-6 * maxOf(1.0, abs(fa), abs(fb))
+        repeat(60) {
             val mid = 0.5 * (a + b)
             val fm = compiled.evaluate(mid, angleMode, 0.0, paramA, paramB)
             if (!fm.isFinite()) return null
@@ -343,9 +345,9 @@ object GraphAnalysisEngine {
                 fa = fm
             }
         }
-        val finalMid = 0.5 * (a + b)
-        val finalVal = compiled.evaluate(finalMid, angleMode, 0.0, paramA, paramB)
-        return if (finalVal.isFinite() && abs(finalVal) < 0.05) finalMid else null
+        val mid = 0.5 * (a + b)
+        val value = compiled.evaluate(mid, angleMode, 0.0, paramA, paramB)
+        return if (value.isFinite() && abs(value) <= tolerance) mid else null
     }
 
     private fun bisectIntersection(
@@ -421,6 +423,7 @@ object GraphAnalysisEngine {
         val f0 = compiled.evaluate(a, angleMode, 0.0, paramA, paramB)
         val fn = compiled.evaluate(b, angleMode, 0.0, paramA, paramB)
         if (!f0.isFinite() || !fn.isFinite()) return Double.NaN
+        if (hasPole(compiled, angleMode, a, b, paramA, paramB)) return Double.NaN
         var sum = f0 + fn
         for (i in 1 until n) {
             val x = a + i * h
@@ -429,5 +432,35 @@ object GraphAnalysisEngine {
             sum += (if (i % 2 == 0) 2.0 else 4.0) * fx
         }
         return sum * (h / 3.0)
+    }
+
+    /** Searches around every sampled peak of |f| for a value that blows up. */
+    private fun hasPole(
+        compiled: CompiledExpression,
+        angleMode: AngleMode,
+        a: Double,
+        b: Double,
+        paramA: Double,
+        paramB: Double,
+    ): Boolean {
+        val samples = 2000
+        val h = (b - a) / samples
+        fun f(x: Double) = abs(compiled.evaluate(x, angleMode, 0.0, paramA, paramB))
+        val values = DoubleArray(samples + 1) { f(a + it * h) }
+        if (values.any { !it.isFinite() }) return true
+        for (i in 1 until samples) {
+            if (values[i] <= values[i - 1] || values[i] < values[i + 1]) continue
+            var lo = a + (i - 1) * h
+            var hi = a + (i + 1) * h
+            repeat(80) {
+                val m1 = lo + (hi - lo) / 3.0
+                val m2 = hi - (hi - lo) / 3.0
+                if (f(m1) < f(m2)) lo = m1 else hi = m2
+            }
+            val peak = f(0.5 * (lo + hi))
+            if (!peak.isFinite()) return true
+            if (peak > 1e7 && peak > 1e4 * maxOf(1.0, values[i - 1], values[i + 1])) return true
+        }
+        return false
     }
 }

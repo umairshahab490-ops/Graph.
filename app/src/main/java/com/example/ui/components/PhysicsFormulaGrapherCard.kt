@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -147,7 +148,7 @@ fun PhysicsFormulaGrapherCard(
                                 if (selected) extras.surfaceContainerLowest
                                 else colorScheme.surface.copy(alpha = 0f),
                             )
-                            .clickable { viewMode = mode }
+                            .clickable(role = Role.Button) { viewMode = mode }
                             .testTag("physics_dim_${mode.label.lowercase()}")
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center,
@@ -230,7 +231,7 @@ fun PhysicsFormulaGrapherCard(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable { applyFormula(draftFormula) }
+                            .clickable(role = Role.Button) { applyFormula(draftFormula) }
                             .testTag("physics_plot_formula_button"),
                     ) {
                         Text(
@@ -318,7 +319,7 @@ fun PhysicsFormulaGrapherCard(
                                         if (selected) extras.surfaceContainerLowest
                                         else colorScheme.surface.copy(alpha = 0f),
                                     )
-                                    .clickable { selectedCategory = cat }
+                                    .clickable(role = Role.Button) { selectedCategory = cat }
                                     .testTag("physics_cat_${cat.name.lowercase()}")
                                     .padding(vertical = 5.dp),
                                 contentAlignment = Alignment.Center,
@@ -359,7 +360,7 @@ fun PhysicsFormulaGrapherCard(
                                                 shape = RoundedCornerShape(10.dp),
                                             )
                                             .clip(RoundedCornerShape(10.dp))
-                                            .clickable { applyFormula(preset.expression, preset.id) }
+                                            .clickable(role = Role.Button) { applyFormula(preset.expression, preset.id) }
                                             .testTag("physics_preset_${preset.id}"),
                                     ) {
                                         Column(
@@ -419,7 +420,7 @@ fun PhysicsFormulaGrapherCard(
                                 .height(40.dp)
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     val next = draftFormula + tok
                                     draftFormula = next
                                     activePresetId = ""

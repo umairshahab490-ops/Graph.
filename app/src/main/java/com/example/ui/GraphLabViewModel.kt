@@ -593,6 +593,8 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
                 curves = state.curves,
                 viewport = state.viewport,
                 angleMode = state.angleMode,
+                paramA = state.paramA,
+                paramB = state.paramB,
             )
             _uiState.update { it.copy(statusBanner = "Saved \"$title\"") }
         }
@@ -603,10 +605,16 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
             listOf(PlotCurve("default_1", "f(x)", "sin(x)", 0, true))
         }
         pushUndoSnapshot(_uiState.value.curves)
+        paramAJob?.cancel()
+        paramBJob?.cancel()
         _uiState.update {
             it.copy(
                 activeTab = AppTab.GRAPH,
                 subRoute = SubRoute.NONE,
+                paramA = project.paramA,
+                paramB = project.paramB,
+                paramAAnimating = false,
+                paramBAnimating = false,
                 curves = curves,
                 selectedCurveId = curves.first().id,
                 viewport = project.toViewport(),
@@ -669,10 +677,16 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
             )
         }
         pushUndoSnapshot(_uiState.value.curves)
+        paramAJob?.cancel()
+        paramBJob?.cancel()
         _uiState.update {
             it.copy(
                 activeTab = AppTab.GRAPH,
                 subRoute = SubRoute.NONE,
+                paramA = 1.0,
+                paramB = 1.0,
+                paramAAnimating = false,
+                paramBAnimating = false,
                 curves = curves,
                 selectedCurveId = curves.first().id,
                 angleMode = AngleMode.RAD,
@@ -738,21 +752,14 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
         )
         _uiState.update {
             val ans = outcome.getOrDefault(it.lastAnswer)
-            val formattedAns = if (outcome.isSuccess) {
-                ExpressionEngine.formatValue(
-                    value = ans,
-                    formatMode = it.numberFormatMode,
-                    decimals = 8,
-                    fixedDecimals = false,
-                    maxDenominator = 64,
-                    maxError = 1e-4,
-                )
+            val nextInput = if (outcome.isSuccess) {
+                ExpressionEngine.toInputString(ans)
             } else {
                 it.calculatorExpression
             }
             it.copy(
                 lastAnswer = ans,
-                calculatorExpression = formattedAns,
+                calculatorExpression = nextInput,
                 calculatorHistory = (listOf(entry) + it.calculatorHistory).take(25),
             )
         }

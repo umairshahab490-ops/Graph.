@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -143,7 +144,7 @@ fun HomeLabScreen(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onCycleThemeMode)
+                                .clickable(role = Role.Button, onClick = onCycleThemeMode)
                                 .testTag("home_theme_mode_toggle"),
                         ) {
                             Row(
@@ -171,7 +172,7 @@ fun HomeLabScreen(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onToggleAngleMode)
+                                .clickable(role = Role.Button, onClick = onToggleAngleMode)
                                 .testTag("home_angle_mode_toggle"),
                         ) {
                             Text(
@@ -267,7 +268,7 @@ fun HomeLabScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(extras.surfaceContainerLow)
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
-                                .clickable(onClick = onOpenStudio),
+                                .clickable(role = Role.Button, onClick = onOpenStudio),
                         ) {
                             MiniGraphPreview(
                                 curves = listOf(primaryPreviewCurve.expression to primaryPreviewCurve.colorIndex),
@@ -427,7 +428,7 @@ private fun PresetChip(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))
             .background(extras.surfaceContainer)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
@@ -454,7 +455,7 @@ private fun HomeScanButton(
             .minimumInteractiveComponentSize()
             .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -498,6 +499,7 @@ private fun OpenStudioButton(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))
             .clickable(
+                role = Role.Button,
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(color = colorScheme.onPrimary),
                 onClick = onClick,
@@ -539,7 +541,7 @@ private fun ModuleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

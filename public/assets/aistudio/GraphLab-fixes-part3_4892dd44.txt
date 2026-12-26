@@ -1,0 +1,2073 @@
+GRAPH LAB FIXES - PART 3 OF 5: view model and physics lab
+
+INSTRUCTIONS FOR THE AI EDITOR
+Each section below is the complete new content of one file.
+For every section, replace the file at that path with exactly this content (create it if missing).
+Do not shorten, summarise, reformat or rewrite anything. Do not change files that are not listed.
+Keep the existing package names. If you cannot write a file, say which one.
+Apply parts 1 to 5 in order. A build may fail until parts 1 to 4 are all applied.
+
+FILES IN THIS PART (2)
+- app/src/main/java/com/example/ui/GraphLabViewModel.kt
+- app/src/main/java/com/example/ui/screens/PhysicsLabScreen.kt
+
+===== BEGIN FILE: app/src/main/java/com/example/ui/GraphLabViewModel.kt =====
+package com.example.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.example.background.EquationOcrProcessor
+import com.example.background.GraphExportWorker
+import com.example.background.ProjectAnalysisWorker
+import com.example.data.GraphLabDatabase
+import com.example.data.ProjectRepository
+import com.example.data.SavedProjectEntity
+import com.example.data.ThemePreferences
+import com.example.data.toAngleMode
+import com.example.data.toCurvesJson
+import com.example.data.toPlotCurves
+import com.example.data.toViewport
+import com.example.math.AngleMode
+import com.example.math.AppTab
+import com.example.math.CalculatorHistoryEntry
+import com.example.math.CurveAnalysisResult
+import com.example.math.EquationScannerEngine
+import com.example.math.ExportFormat
+import com.example.math.ExportJobState
+import com.example.math.ExpressionEngine
+import com.example.math.GraphAnalysisEngine
+import com.example.math.GraphViewport
+import com.example.math.LessonItem
+import com.example.math.NumberFormatMode
+import com.example.math.PlotCurve
+import com.example.math.ProjectCategory
+import com.example.math.RelationParseResult
+import com.example.math.Render3DStyle
+import com.example.math.ScannedEquationCandidate
+import com.example.math.ScannerTarget
+import com.example.math.SubRoute
+import com.example.math.ThemeMode
+import com.example.math.ViewDimensionMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+data class ScannerUiState(
+    val isOpen: Boolean = false,
+    val target: ScannerTarget = ScannerTarget.HOME_TO_STUDIO,
+    val isProcessing: Boolean = false,
+    val processingStep: String = "",
+    val progress: Float = 0f,
+    val flashEnabled: Boolean = false,
+    val liveHintExpression: String? = null,
+    val candidates: List<ScannedEquationCandidate> = emptyList(),
+    val selectedCandidateIndex: Int = 0,
+    val editedExpression: String = "",
+    val rawRecognizedText: String = "",
+    val errorMessage: String? = null,
+    val hasResult: Boolean = false,
+) {
+    val selectedCandidate: ScannedEquationCandidate?
+        get() = candidates.getOrNull(selectedCandidateIndex) ?: candidates.firstOrNull()
+}
+
+data class GraphLabUiState(
+    val activeTab: AppTab = AppTab.LAB,
+    val subRoute: SubRoute = SubRoute.NONE,
+    val angleMode: AngleMode = AngleMode.RAD,
+    val numberFormatMode: NumberFormatMode = NumberFormatMode.DEC,
+    val curves: List<PlotCurve> = listOf(
+        PlotCurve(id = "default_1", label = "f(x)", expression = "a*sin(b*x)", colorIndex = 0, isVisible = true),
+        PlotCurve(id = "default_2", label = "g(x)", expression = "0.35*x", colorIndex = 1, isVisible = true),
+    ),
+    val paramA: Double = 1.0,
+    val paramB: Double = 1.0,
+    val paramAAnimating: Boolean = false,
+    val paramBAnimating: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val viewport: GraphViewport = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 16.0, ySpan = 9.0),
+    val showGrid: Boolean = true,
+    val traceEnabled: Boolean = true,
+    val traceX: Double = 1.5708,
+    val selectedCurveId: String = "default_1",
+    val selectedProjectCategory: ProjectCategory = ProjectCategory.ALL,
+    val calculatorExpression: String = "",
+    val lastAnswer: Double = 0.0,
+    val calculatorHistory: List<CalculatorHistoryEntry> = emptyList(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val analysisResult: CurveAnalysisResult? = null,
+    val isAnalyzing: Boolean = false,
+    val exportJobState: ExportJobState = ExportJobState.Idle,
+    // Unified 2D + 3D & 3D Graph Studio state
+    val unifiedExpression: String = "a*sin(b*x)*cos(y)",
+    val unifiedViewMode: ViewDimensionMode = ViewDimensionMode.SPLIT,
+    val unifiedViewport2D: GraphViewport = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 10.0, ySpan = 5.0),
+    val unifiedSliceY: Double = 0.0,
+    val unifiedParamA: Double = 1.0,
+    val unifiedParamB: Double = 1.0,
+    val unifiedTraceX: Double = 1.5708,
+    val unifiedAzimuth: Float = 38f,
+    val unifiedElevation: Float = 24f,
+    val unifiedZoom3D: Float = 1.0f,
+    val unifiedWireframe: Boolean = false,
+    // Editor Keypad 3D toggle state
+    val editorDimMode: ViewDimensionMode = ViewDimensionMode.MODE_2D,
+    val editor3DStyle: Render3DStyle = Render3DStyle.SHADED,
+    val editorAzimuth: Float = 36f,
+    val editorElevation: Float = 24f,
+    val editorZoom3D: Float = 1.0f,
+    // Camera Equation Scanner overlay state
+    val scanner: ScannerUiState = ScannerUiState(),
+    val statusBanner: String? = null,
+)
+
+class GraphLabViewModel(application: Application) : AndroidViewModel(application) {
+    private val dao = GraphLabDatabase.getInstance(application).projectDao()
+    private val repository = ProjectRepository(dao, application)
+    private val themePreferences = ThemePreferences(application)
+    private var analysisJob: Job? = null
+    private var exportObserverJob: Job? = null
+    private var paramAJob: Job? = null
+    private var paramBJob: Job? = null
+    private var scanJob: Job? = null
+
+    private val undoStack = mutableListOf<List<PlotCurve>>()
+    private val redoStack = mutableListOf<List<PlotCurve>>()
+
+    private val _uiState = MutableStateFlow(GraphLabUiState())
+    val uiState: StateFlow<GraphLabUiState> = _uiState.asStateFlow()
+
+    val savedProjects: StateFlow<List<SavedProjectEntity>> = repository.allProjects
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    init {
+        viewModelScope.launch {
+            repository.seedDefaultsIfEmpty()
+            val pending = dao.getAllProjectsSnapshot().any { it.analysisSummary.isBlank() }
+            if (pending) {
+                ProjectAnalysisWorker.enqueueForProject(getApplication())
+            }
+        }
+        viewModelScope.launch {
+            themePreferences.themeMode.collect { mode ->
+                _uiState.update { it.copy(themeMode = mode) }
+            }
+        }
+    }
+
+    private fun pushUndoSnapshot(currentCurves: List<PlotCurve>) {
+        if (undoStack.lastOrNull() == currentCurves) return
+        undoStack.add(currentCurves)
+        if (undoStack.size > 30) undoStack.removeAt(0)
+        redoStack.clear()
+    }
+
+    fun cycleThemeMode(currentlyDark: Boolean) {
+        val next = when (_uiState.value.themeMode) {
+            ThemeMode.SYSTEM -> if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
+            ThemeMode.LIGHT -> ThemeMode.DARK
+            ThemeMode.DARK -> ThemeMode.SYSTEM
+        }
+        setThemeMode(next)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _uiState.update { it.copy(themeMode = mode) }
+        viewModelScope.launch {
+            themePreferences.setThemeMode(mode)
+        }
+    }
+
+    fun selectTab(tab: AppTab) {
+        _uiState.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE) }
+    }
+
+    fun openSubRoute(route: SubRoute) {
+        _uiState.update {
+            when (route) {
+                SubRoute.GRAPH_3D -> it.copy(subRoute = route, unifiedViewMode = ViewDimensionMode.MODE_3D)
+                SubRoute.UNIFIED_GRAPH_3D -> it.copy(subRoute = route, unifiedViewMode = ViewDimensionMode.SPLIT)
+                else -> it.copy(subRoute = route)
+            }
+        }
+    }
+
+    fun navigateBack() {
+        _uiState.update {
+            when (it.subRoute) {
+                SubRoute.INSPECTION_DETAIL -> it.copy(subRoute = SubRoute.NONE)
+                SubRoute.GRAPH_EDITOR_KEYPAD -> it.copy(subRoute = SubRoute.NONE)
+                SubRoute.PHYSICS_LAB,
+                SubRoute.CALCULATOR,
+                SubRoute.LEARN,
+                SubRoute.GRAPH_3D,
+                SubRoute.UNIFIED_GRAPH_3D -> it.copy(subRoute = SubRoute.NONE)
+                SubRoute.NONE -> if (it.activeTab != AppTab.LAB) it.copy(activeTab = AppTab.LAB) else it
+            }
+        }
+    }
+
+    fun setNumberFormatMode(mode: NumberFormatMode) {
+        _uiState.update { it.copy(numberFormatMode = mode) }
+    }
+
+    fun toggleAngleMode() {
+        _uiState.update {
+            val next = if (it.angleMode == AngleMode.RAD) AngleMode.DEG else AngleMode.RAD
+            val defaultSpanX = if (next == AngleMode.DEG) 360.0 else 16.0
+            val nextViewport = if (it.curves.any { c -> c.expression.contains("sin") || c.expression.contains("cos") }) {
+                it.viewport.copy(xSpan = defaultSpanX)
+            } else {
+                it.viewport
+            }
+            val nextTraceX = if (next == AngleMode.DEG && it.traceX in -7.0..7.0) 90.0
+            else if (next == AngleMode.RAD && it.traceX > 15.0) 1.5708
+            else it.traceX
+            it.copy(angleMode = next, viewport = nextViewport, traceX = nextTraceX)
+        }
+    }
+
+    fun openPresetInStudio(expression: String) {
+        val id = "curve_${UUID.randomUUID().toString().take(6)}"
+        val viewport = when (expression) {
+            "x^2" -> GraphViewport(centerX = 0.0, centerY = 3.0, xSpan = 8.0, ySpan = 8.0)
+            "1/x" -> GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 8.0, ySpan = 8.0)
+            else -> GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 16.0, ySpan = 9.0)
+        }
+        pushUndoSnapshot(_uiState.value.curves)
+        _uiState.update {
+            it.copy(
+                activeTab = AppTab.GRAPH,
+                subRoute = SubRoute.NONE,
+                curves = listOf(PlotCurve(id = id, label = "f(x)", expression = expression, colorIndex = 0, isVisible = true)),
+                selectedCurveId = id,
+                viewport = viewport,
+                traceX = 1.0,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun updateCurveExpression(curveId: String, newExpression: String) {
+        _uiState.update { state ->
+            pushUndoSnapshot(state.curves)
+            state.copy(
+                curves = state.curves.map { curve ->
+                    if (curve.id == curveId) curve.copy(expression = newExpression) else curve
+                },
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun undoCurveEdit() {
+        if (undoStack.isEmpty()) return
+        _uiState.update { state ->
+            val previous = undoStack.removeAt(undoStack.lastIndex)
+            redoStack.add(state.curves)
+            val nextSel = if (previous.any { it.id == state.selectedCurveId }) state.selectedCurveId
+            else previous.firstOrNull()?.id.orEmpty()
+            state.copy(
+                curves = previous,
+                selectedCurveId = nextSel,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun redoCurveEdit() {
+        if (redoStack.isEmpty()) return
+        _uiState.update { state ->
+            val next = redoStack.removeAt(redoStack.lastIndex)
+            undoStack.add(state.curves)
+            val nextSel = if (next.any { it.id == state.selectedCurveId }) state.selectedCurveId
+            else next.firstOrNull()?.id.orEmpty()
+            state.copy(
+                curves = next,
+                selectedCurveId = nextSel,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun selectCurve(curveId: String) {
+        _uiState.update { it.copy(selectedCurveId = curveId) }
+    }
+
+    fun toggleCurveVisibility(curveId: String) {
+        _uiState.update { state ->
+            state.copy(
+                curves = state.curves.map { curve ->
+                    if (curve.id == curveId) curve.copy(isVisible = !curve.isVisible) else curve
+                }
+            )
+        }
+    }
+
+    fun cycleCurveColor(curveId: String) {
+        _uiState.update { state ->
+            state.copy(
+                curves = state.curves.map { curve ->
+                    if (curve.id == curveId) curve.copy(colorIndex = (curve.colorIndex + 1) % 6) else curve
+                }
+            )
+        }
+    }
+
+    fun addCurve(initialExpression: String = "") {
+        _uiState.update { state ->
+            pushUndoSnapshot(state.curves)
+            val labels = listOf("f", "g", "h", "p", "q", "r")
+            val index = state.curves.size
+            val label = "${labels.getOrElse(index) { "f${index + 1}" }}(x)"
+            val newId = "curve_${UUID.randomUUID().toString().take(6)}"
+            val fallbackExpr = initialExpression.ifEmpty {
+                when (index % 4) {
+                    0 -> "a*sin(b*x)"
+                    1 -> "cos(x)"
+                    2 -> "0.2*x^2"
+                    else -> "exp(-0.2*x)"
+                }
+            }
+            val newCurve = PlotCurve(
+                id = newId,
+                label = label,
+                expression = fallbackExpr,
+                colorIndex = index % 6,
+                isVisible = true,
+            )
+            state.copy(
+                curves = state.curves + newCurve,
+                selectedCurveId = newId,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun removeCurve(curveId: String) {
+        _uiState.update { state ->
+            pushUndoSnapshot(state.curves)
+            if (state.curves.size <= 1) {
+                return@update state.copy(
+                    curves = listOf(state.curves.first().copy(expression = "")),
+                    canUndo = undoStack.isNotEmpty(),
+                    canRedo = redoStack.isNotEmpty(),
+                )
+            }
+            val remaining = state.curves.filterNot { it.id == curveId }
+            val nextSelected = if (state.selectedCurveId == curveId) remaining.first().id else state.selectedCurveId
+            state.copy(
+                curves = remaining,
+                selectedCurveId = nextSelected,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun appendTokenToSelectedCurve(token: String) {
+        _uiState.update { state ->
+            val targetId = state.selectedCurveId.ifEmpty { state.curves.firstOrNull()?.id ?: return@update state }
+            pushUndoSnapshot(state.curves)
+            state.copy(
+                curves = state.curves.map { curve ->
+                    if (curve.id == targetId) curve.copy(expression = curve.expression + token) else curve
+                },
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun setParamA(value: Double) {
+        _uiState.update { it.copy(paramA = value.coerceIn(-3.0, 3.0)) }
+    }
+
+    fun setParamB(value: Double) {
+        _uiState.update { it.copy(paramB = value.coerceIn(0.2, 4.0)) }
+    }
+
+    fun toggleParamAAnimation() {
+        val willAnimate = !_uiState.value.paramAAnimating
+        paramAJob?.cancel()
+        _uiState.update { it.copy(paramAAnimating = willAnimate) }
+        if (willAnimate) {
+            paramAJob = viewModelScope.launch {
+                var dir = 1.0
+                while (isActive) {
+                    delay(32L)
+                    val cur = _uiState.value.paramA
+                    var next = cur + dir * 0.04
+                    if (next >= 3.0) {
+                        next = 3.0
+                        dir = -1.0
+                    } else if (next <= -3.0) {
+                        next = -3.0
+                        dir = 1.0
+                    }
+                    _uiState.update { it.copy(paramA = next) }
+                }
+            }
+        }
+    }
+
+    fun toggleParamBAnimation() {
+        val willAnimate = !_uiState.value.paramBAnimating
+        paramBJob?.cancel()
+        _uiState.update { it.copy(paramBAnimating = willAnimate) }
+        if (willAnimate) {
+            paramBJob = viewModelScope.launch {
+                var dir = 1.0
+                while (isActive) {
+                    delay(32L)
+                    val cur = _uiState.value.paramB
+                    var next = cur + dir * 0.025
+                    if (next >= 4.0) {
+                        next = 4.0
+                        dir = -1.0
+                    } else if (next <= 0.2) {
+                        next = 0.2
+                        dir = 1.0
+                    }
+                    _uiState.update { it.copy(paramB = next) }
+                }
+            }
+        }
+    }
+
+    fun updateViewport(viewport: GraphViewport) {
+        _uiState.update {
+            it.copy(
+                viewport = viewport.copy(
+                    xSpan = viewport.xSpan.coerceIn(0.4, 1000.0),
+                    ySpan = viewport.ySpan.coerceIn(0.4, 1000.0),
+                )
+            )
+        }
+    }
+
+    fun zoomViewport(factor: Double) {
+        _uiState.update { state ->
+            val v = state.viewport
+            state.copy(
+                viewport = v.copy(
+                    xSpan = (v.xSpan * factor).coerceIn(0.4, 1000.0),
+                    ySpan = (v.ySpan * factor).coerceIn(0.4, 1000.0),
+                )
+            )
+        }
+    }
+
+    fun resetViewport() {
+        _uiState.update { state ->
+            val xSpan = if (state.angleMode == AngleMode.DEG) 360.0 else 16.0
+            state.copy(
+                viewport = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = xSpan, ySpan = 9.0),
+                traceX = if (state.angleMode == AngleMode.DEG) 90.0 else 1.5708,
+                traceEnabled = true,
+            )
+        }
+    }
+
+    fun toggleGrid() {
+        _uiState.update { it.copy(showGrid = !it.showGrid) }
+    }
+
+    fun toggleTrace() {
+        _uiState.update { it.copy(traceEnabled = !it.traceEnabled) }
+    }
+
+    fun clearTrace() {
+        _uiState.update { it.copy(traceEnabled = false) }
+    }
+
+    fun setTraceX(x: Double) {
+        _uiState.update { it.copy(traceX = x, traceEnabled = true) }
+    }
+
+    fun selectProjectCategory(category: ProjectCategory) {
+        _uiState.update { it.copy(selectedProjectCategory = category) }
+    }
+
+    fun analyzeSelectedCurve() {
+        val state = _uiState.value
+        val target = state.curves.firstOrNull { it.id == state.selectedCurveId }
+            ?: state.curves.firstOrNull { it.isVisible && it.expression.isNotBlank() }
+            ?: return
+        analysisJob?.cancel()
+        analysisJob = viewModelScope.launch {
+            _uiState.update { it.copy(isAnalyzing = true) }
+            val result = GraphAnalysisEngine.analyzeCurve(
+                curve = target,
+                viewport = state.viewport,
+                angleMode = state.angleMode,
+                paramA = state.paramA,
+                paramB = state.paramB,
+            )
+            _uiState.update { it.copy(analysisResult = result, isAnalyzing = false) }
+        }
+    }
+
+    fun startBackgroundExport(format: ExportFormat, isDark: Boolean, title: String = "Graph Lab Plot") {
+        val state = _uiState.value
+        val activeCurves = state.curves.filter { it.isVisible && it.expression.isNotBlank() }
+        if (activeCurves.isEmpty()) {
+            _uiState.update { it.copy(statusBanner = "Add a valid curve before exporting") }
+            return
+        }
+
+        val app = getApplication<Application>()
+        val request = GraphExportWorker.enqueueExport(
+            context = app,
+            curvesJson = activeCurves.toCurvesJson(),
+            viewport = state.viewport,
+            angleMode = state.angleMode,
+            format = format,
+            isDark = isDark,
+            title = title,
+            paramA = state.paramA,
+            paramB = state.paramB,
+        )
+
+        exportObserverJob?.cancel()
+        _uiState.update { it.copy(exportJobState = ExportJobState.Running(format)) }
+
+        exportObserverJob = viewModelScope.launch {
+            WorkManager.getInstance(app)
+                .getWorkInfoByIdFlow(request.id)
+                .collect { workInfo ->
+                    if (workInfo == null) return@collect
+                    when (workInfo.state) {
+                        WorkInfo.State.SUCCEEDED -> {
+                            val path = workInfo.outputData.getString(GraphExportWorker.KEY_FILE_PATH).orEmpty()
+                            val name = workInfo.outputData.getString(GraphExportWorker.KEY_FILE_NAME).orEmpty()
+                            val mime = workInfo.outputData.getString(GraphExportWorker.KEY_MIME_TYPE) ?: format.mimeType
+                            _uiState.update {
+                                it.copy(
+                                    exportJobState = ExportJobState.Succeeded(format, path, name, mime),
+                                    statusBanner = "Exported $name",
+                                )
+                            }
+                        }
+                        WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
+                            val err = workInfo.outputData.getString(GraphExportWorker.KEY_ERROR) ?: "Export failed"
+                            _uiState.update {
+                                it.copy(
+                                    exportJobState = ExportJobState.Failed(err),
+                                    statusBanner = err,
+                                )
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+        }
+    }
+
+    fun dismissExportResult() {
+        _uiState.update { it.copy(exportJobState = ExportJobState.Idle) }
+    }
+
+    fun clearBanner() {
+        _uiState.update { it.copy(statusBanner = null) }
+    }
+
+    // Saved Projects
+    fun saveCurrentProject(title: String, note: String) {
+        val state = _uiState.value
+        viewModelScope.launch {
+            repository.saveProject(
+                title = title,
+                note = note,
+                curves = state.curves,
+                viewport = state.viewport,
+                angleMode = state.angleMode,
+                paramA = state.paramA,
+                paramB = state.paramB,
+            )
+            _uiState.update { it.copy(statusBanner = "Saved \"$title\"") }
+        }
+    }
+
+    fun openProject(project: SavedProjectEntity) {
+        val curves = project.toPlotCurves().ifEmpty {
+            listOf(PlotCurve("default_1", "f(x)", "sin(x)", 0, true))
+        }
+        pushUndoSnapshot(_uiState.value.curves)
+        paramAJob?.cancel()
+        paramBJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activeTab = AppTab.GRAPH,
+                subRoute = SubRoute.NONE,
+                paramA = project.paramA,
+                paramB = project.paramB,
+                paramAAnimating = false,
+                paramBAnimating = false,
+                curves = curves,
+                selectedCurveId = curves.first().id,
+                viewport = project.toViewport(),
+                angleMode = project.toAngleMode(),
+                traceX = project.centerX,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                statusBanner = "Loaded \"${project.title}\"",
+            )
+        }
+    }
+
+    fun duplicateProject(project: SavedProjectEntity) {
+        viewModelScope.launch {
+            repository.duplicateProject(project)
+        }
+    }
+
+    fun deleteProject(id: Long) {
+        viewModelScope.launch {
+            repository.deleteProject(id)
+        }
+    }
+
+    fun startNewGraph() {
+        val id = "curve_${UUID.randomUUID().toString().take(6)}"
+        pushUndoSnapshot(_uiState.value.curves)
+        _uiState.update {
+            it.copy(
+                activeTab = AppTab.GRAPH,
+                subRoute = SubRoute.GRAPH_EDITOR_KEYPAD,
+                curves = listOf(PlotCurve(id = id, label = "f(x)", expression = "", colorIndex = 0, isVisible = true)),
+                selectedCurveId = id,
+                viewport = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 16.0, ySpan = 9.0),
+                traceX = 0.0,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun openLessonInStudio(lesson: LessonItem) {
+        if (lesson.openPhysicsLab) {
+            _uiState.update {
+                it.copy(
+                    subRoute = SubRoute.PHYSICS_LAB,
+                    statusBanner = "Lesson loaded: ${lesson.title}",
+                )
+            }
+            return
+        }
+        val labels = listOf("f", "g", "h", "p")
+        val curves = lesson.curves.mapIndexed { idx, (expr, colorIdx) ->
+            PlotCurve(
+                id = "lesson_${lesson.id}_$idx",
+                label = "${labels.getOrElse(idx) { "f${idx + 1}" }}(x)",
+                expression = expr,
+                colorIndex = colorIdx,
+                isVisible = true,
+            )
+        }
+        pushUndoSnapshot(_uiState.value.curves)
+        paramAJob?.cancel()
+        paramBJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activeTab = AppTab.GRAPH,
+                subRoute = SubRoute.NONE,
+                paramA = project.paramA,
+                paramB = project.paramB,
+                paramAAnimating = false,
+                paramBAnimating = false,
+                curves = curves,
+                selectedCurveId = curves.first().id,
+                angleMode = AngleMode.RAD,
+                viewport = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = lesson.xSpan, ySpan = lesson.ySpan),
+                traceX = if (lesson.id == "derivatives_extrema") 3.0 else 0.0,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                statusBanner = "Lesson loaded: ${lesson.title}",
+            )
+        }
+    }
+
+    // Calculator Actions
+    fun updateCalculatorExpression(expr: String) {
+        _uiState.update { it.copy(calculatorExpression = expr) }
+    }
+
+    fun appendCalculatorToken(token: String) {
+        _uiState.update { it.copy(calculatorExpression = it.calculatorExpression + token) }
+    }
+
+    fun backspaceCalculator() {
+        _uiState.update {
+            if (it.calculatorExpression.isEmpty()) it
+            else it.copy(calculatorExpression = it.calculatorExpression.dropLast(1))
+        }
+    }
+
+    fun clearCalculator() {
+        _uiState.update { it.copy(calculatorExpression = "") }
+    }
+
+    fun evaluateCalculator() {
+        val state = _uiState.value
+        val raw = state.calculatorExpression.trim()
+        if (raw.isEmpty()) return
+        val outcome = ExpressionEngine.evaluateScalar(raw, state.angleMode, state.lastAnswer)
+        val entry = outcome.fold(
+            onSuccess = { value ->
+                CalculatorHistoryEntry(
+                    id = System.currentTimeMillis(),
+                    expression = raw,
+                    resultText = ExpressionEngine.formatValue(
+                        value = value,
+                        formatMode = state.numberFormatMode,
+                        decimals = 8,
+                        fixedDecimals = false,
+                        maxDenominator = 64,
+                        maxError = 1e-4,
+                    ),
+                    isError = false,
+                    numericValue = value,
+                )
+            },
+            onFailure = { err ->
+                CalculatorHistoryEntry(
+                    id = System.currentTimeMillis(),
+                    expression = raw,
+                    resultText = err.message ?: "Error",
+                    isError = true,
+                )
+            }
+        )
+        _uiState.update {
+            val ans = outcome.getOrDefault(it.lastAnswer)
+            val nextInput = if (outcome.isSuccess) {
+                ExpressionEngine.toInputString(ans)
+            } else {
+                it.calculatorExpression
+            }
+            it.copy(
+                lastAnswer = ans,
+                calculatorExpression = nextInput,
+                calculatorHistory = (listOf(entry) + it.calculatorHistory).take(25),
+            )
+        }
+    }
+
+    fun plotCalculatorExpression() {
+        val expr = _uiState.value.calculatorExpression.trim()
+        if (expr.isEmpty()) return
+        openPresetInStudio(expr)
+    }
+
+    // Unified 2D + 3D & 3D Studio Actions
+    fun setUnifiedViewMode(mode: ViewDimensionMode) {
+        _uiState.update { it.copy(unifiedViewMode = mode) }
+    }
+
+    fun updateUnifiedExpression(expr: String) {
+        _uiState.update { it.copy(unifiedExpression = expr) }
+    }
+
+    fun setUnifiedSliceY(value: Double) {
+        _uiState.update { it.copy(unifiedSliceY = value.coerceIn(-3.0, 3.0)) }
+    }
+
+    fun setUnifiedParamA(value: Double) {
+        _uiState.update { it.copy(unifiedParamA = value.coerceIn(-2.5, 2.5)) }
+    }
+
+    fun setUnifiedTraceX(x: Double) {
+        _uiState.update { it.copy(unifiedTraceX = x) }
+    }
+
+    fun updateUnifiedViewport2D(viewport: GraphViewport) {
+        _uiState.update {
+            it.copy(
+                unifiedViewport2D = viewport.copy(
+                    xSpan = viewport.xSpan.coerceIn(0.6, 500.0),
+                    ySpan = viewport.ySpan.coerceIn(0.6, 500.0),
+                )
+            )
+        }
+    }
+
+    fun setUnifiedOrbit(azimuthDeg: Float, elevationDeg: Float) {
+        _uiState.update { it.copy(unifiedAzimuth = azimuthDeg, unifiedElevation = elevationDeg) }
+    }
+
+    fun setUnifiedZoom3D(zoom: Float) {
+        _uiState.update { it.copy(unifiedZoom3D = zoom.coerceIn(0.55f, 2.4f)) }
+    }
+
+    fun toggleUnifiedWireframe() {
+        _uiState.update { it.copy(unifiedWireframe = !it.unifiedWireframe) }
+    }
+
+    fun resetUnifiedViews() {
+        _uiState.update {
+            it.copy(
+                unifiedViewport2D = GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 10.0, ySpan = 5.0),
+                unifiedTraceX = 1.5708,
+                unifiedAzimuth = 38f,
+                unifiedElevation = 24f,
+                unifiedZoom3D = 1.0f,
+            )
+        }
+    }
+
+    // Editor Keypad 3D Mode Actions
+    fun setEditorDimMode(mode: ViewDimensionMode) {
+        val resolved = if (mode == ViewDimensionMode.SPLIT) ViewDimensionMode.MODE_2D else mode
+        _uiState.update { it.copy(editorDimMode = resolved) }
+    }
+
+    fun setEditor3DStyle(style: Render3DStyle) {
+        _uiState.update { it.copy(editor3DStyle = style) }
+    }
+
+    fun setEditorOrbit(azimuthDeg: Float, elevationDeg: Float) {
+        _uiState.update { it.copy(editorAzimuth = azimuthDeg, editorElevation = elevationDeg) }
+    }
+
+    fun setEditorZoom3D(zoom: Float) {
+        _uiState.update { it.copy(editorZoom3D = zoom.coerceIn(0.55f, 2.2f)) }
+    }
+
+    fun loadEditor3DSample() {
+        _uiState.update { state ->
+            val targetId = state.selectedCurveId.ifEmpty { state.curves.firstOrNull()?.id.orEmpty() }
+            pushUndoSnapshot(state.curves)
+            state.copy(
+                curves = state.curves.map { c ->
+                    if (c.id == targetId) c.copy(expression = "z = sin(x)*cos(y)", isVisible = true) else c
+                },
+                editorDimMode = ViewDimensionMode.MODE_3D,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+            )
+        }
+    }
+
+    fun resetEditorCamera3D() {
+        _uiState.update {
+            it.copy(
+                editorAzimuth = 36f,
+                editorElevation = 24f,
+                editorZoom3D = 1.0f,
+            )
+        }
+    }
+
+    // Camera Equation Scanner Actions
+    fun openScanner(target: ScannerTarget) {
+        scanJob?.cancel()
+        _uiState.update {
+            it.copy(
+                scanner = ScannerUiState(
+                    isOpen = true,
+                    target = target,
+                )
+            )
+        }
+    }
+
+    fun closeScanner() {
+        scanJob?.cancel()
+        _uiState.update { it.copy(scanner = ScannerUiState()) }
+    }
+
+    fun retakeScan() {
+        scanJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                scanner = ScannerUiState(
+                    isOpen = true,
+                    target = state.scanner.target,
+                    flashEnabled = state.scanner.flashEnabled,
+                    liveHintExpression = state.scanner.liveHintExpression,
+                )
+            )
+        }
+    }
+
+    fun toggleScannerFlash() {
+        _uiState.update { state ->
+            state.copy(scanner = state.scanner.copy(flashEnabled = !state.scanner.flashEnabled))
+        }
+    }
+
+    fun setScannerLiveHint(hint: String?) {
+        _uiState.update { state ->
+            if (!state.scanner.isOpen || state.scanner.isProcessing || state.scanner.hasResult) return@update state
+            if (state.scanner.liveHintExpression == hint) return@update state
+            state.copy(scanner = state.scanner.copy(liveHintExpression = hint))
+        }
+    }
+
+    fun scanFromSample(sampleText: String) {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = true,
+                        processingStep = "Detecting symbols & parsing notation",
+                        progress = 0.4f,
+                        errorMessage = null,
+                        hasResult = false,
+                    )
+                )
+            }
+            delay(220L)
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Validating mathematical syntax...",
+                        progress = 0.85f,
+                    )
+                )
+            }
+            val candidates = withContext(Dispatchers.Default) {
+                EquationScannerEngine.extractCandidates(sampleText)
+            }
+            delay(180L)
+            applyScanCandidates(candidates, rawText = sampleText, emptyError = "Could not parse sample equation.")
+        }
+    }
+
+    fun scanFromBitmap(bitmap: Bitmap) {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = true,
+                        processingStep = "Capturing equation frame...",
+                        progress = 0.3f,
+                        errorMessage = null,
+                        hasResult = false,
+                    )
+                )
+            }
+            delay(80L)
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Detecting symbols & parsing notation",
+                        progress = 0.65f,
+                    )
+                )
+            }
+            val outcome = EquationOcrProcessor.recognizeFromBitmap(bitmap, cropCenterRoi = true)
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Validating mathematical syntax...",
+                        progress = 0.95f,
+                    )
+                )
+            }
+            applyScanCandidates(
+                candidates = outcome.candidates,
+                rawText = outcome.rawRecognizedText,
+                emptyError = outcome.errorMessage ?: "No equation found. Center the formula and try again.",
+            )
+        }
+    }
+
+    fun scanFromUri(uri: Uri) {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = true,
+                        processingStep = "Loading book page image...",
+                        progress = 0.25f,
+                        errorMessage = null,
+                        hasResult = false,
+                    )
+                )
+            }
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Recognizing printed math expressions...",
+                        progress = 0.65f,
+                    )
+                )
+            }
+            val outcome = EquationOcrProcessor.recognizeFromUri(getApplication(), uri)
+            _uiState.update { state ->
+                state.copy(
+                    scanner = state.scanner.copy(
+                        processingStep = "Validating mathematical syntax...",
+                        progress = 0.95f,
+                    )
+                )
+            }
+            applyScanCandidates(
+                candidates = outcome.candidates,
+                rawText = outcome.rawRecognizedText,
+                emptyError = outcome.errorMessage ?: "No equation detected in photo. Try cropping closer to the equation.",
+            )
+        }
+    }
+
+    private fun applyScanCandidates(
+        candidates: List<ScannedEquationCandidate>,
+        rawText: String,
+        emptyError: String,
+    ) {
+        val first = candidates.firstOrNull()
+        _uiState.update { state ->
+            if (first == null) {
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = false,
+                        processingStep = "",
+                        progress = 0f,
+                        candidates = emptyList(),
+                        selectedCandidateIndex = 0,
+                        editedExpression = "",
+                        rawRecognizedText = rawText,
+                        errorMessage = emptyError,
+                        hasResult = false,
+                    )
+                )
+            } else {
+                state.copy(
+                    scanner = state.scanner.copy(
+                        isProcessing = false,
+                        processingStep = "",
+                        progress = 1f,
+                        candidates = candidates,
+                        selectedCandidateIndex = 0,
+                        editedExpression = first.expression,
+                        rawRecognizedText = rawText,
+                        errorMessage = null,
+                        hasResult = true,
+                    )
+                )
+            }
+        }
+    }
+
+    fun selectScannedCandidate(index: Int) {
+        _uiState.update { state ->
+            val candidate = state.scanner.candidates.getOrNull(index) ?: return@update state
+            state.copy(
+                scanner = state.scanner.copy(
+                    selectedCandidateIndex = index,
+                    editedExpression = candidate.expression,
+                    errorMessage = null,
+                )
+            )
+        }
+    }
+
+    fun updateScannedExpression(expr: String) {
+        _uiState.update { state ->
+            state.copy(
+                scanner = state.scanner.copy(
+                    editedExpression = expr,
+                    errorMessage = null,
+                )
+            )
+        }
+    }
+
+    fun applyScannedEquation(addAsNewCurve: Boolean = false) {
+        val state = _uiState.value
+        val raw = state.scanner.editedExpression.trim()
+            .ifEmpty { state.scanner.selectedCandidate?.expression.orEmpty() }
+        if (raw.isEmpty()) {
+            _uiState.update {
+                it.copy(scanner = it.scanner.copy(errorMessage = "Enter or scan an equation first."))
+            }
+            return
+        }
+
+        val normalized = EquationScannerEngine.normalizeOcrMathLine(raw, stripExplicitYPrefix = true)
+            .ifEmpty { raw }
+
+        val parsed = ExpressionEngine.parseRelation(normalized)
+        if (parsed is RelationParseResult.Error) {
+            _uiState.update {
+                it.copy(scanner = it.scanner.copy(errorMessage = parsed.message))
+            }
+            return
+        }
+
+        pushUndoSnapshot(state.curves)
+
+        when {
+            state.scanner.target == ScannerTarget.HOME_TO_STUDIO && !addAsNewCurve -> {
+                val id = "curve_${UUID.randomUUID().toString().take(6)}"
+                val viewport = when {
+                    normalized == "x^2" -> GraphViewport(centerX = 0.0, centerY = 3.0, xSpan = 8.0, ySpan = 8.0)
+                    normalized.contains("sqrt(9-x^2)") -> GraphViewport(centerX = 0.0, centerY = 1.5, xSpan = 10.0, ySpan = 6.0)
+                    else -> GraphViewport(centerX = 0.0, centerY = 0.0, xSpan = 16.0, ySpan = 9.0)
+                }
+                _uiState.update {
+                    it.copy(
+                        activeTab = AppTab.GRAPH,
+                        subRoute = SubRoute.NONE,
+                        curves = listOf(
+                            PlotCurve(
+                                id = id,
+                                label = "f(x)",
+                                expression = normalized,
+                                colorIndex = 0,
+                                isVisible = true,
+                            )
+                        ),
+                        selectedCurveId = id,
+                        viewport = viewport,
+                        traceX = 0.0,
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        scanner = ScannerUiState(),
+                        statusBanner = "Plotted $normalized",
+                    )
+                }
+            }
+
+            addAsNewCurve -> {
+                val labels = listOf("f", "g", "h", "p", "q", "r")
+                val index = state.curves.size
+                val label = "${labels.getOrElse(index) { "f${index + 1}" }}(x)"
+                val newId = "curve_${UUID.randomUUID().toString().take(6)}"
+                val newCurve = PlotCurve(
+                    id = newId,
+                    label = label,
+                    expression = normalized,
+                    colorIndex = index % 6,
+                    isVisible = true,
+                )
+                _uiState.update {
+                    it.copy(
+                        activeTab = AppTab.GRAPH,
+                        subRoute = SubRoute.NONE,
+                        curves = it.curves + newCurve,
+                        selectedCurveId = newId,
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        scanner = ScannerUiState(),
+                        statusBanner = "Added $label = $normalized",
+                    )
+                }
+            }
+
+            else -> {
+                val targetId = state.selectedCurveId.ifEmpty { state.curves.firstOrNull()?.id.orEmpty() }
+                val updatedCurves = if (targetId.isEmpty()) {
+                    listOf(PlotCurve("curve_scan_0", "f(x)", normalized, 0, true))
+                } else {
+                    state.curves.map { curve ->
+                        if (curve.id == targetId) curve.copy(expression = normalized, isVisible = true) else curve
+                    }
+                }
+                val selectedId = targetId.ifEmpty { updatedCurves.first().id }
+                _uiState.update {
+                    it.copy(
+                        activeTab = AppTab.GRAPH,
+                        subRoute = SubRoute.NONE,
+                        curves = updatedCurves,
+                        selectedCurveId = selectedId,
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = redoStack.isNotEmpty(),
+                        scanner = ScannerUiState(),
+                        statusBanner = "Inserted $normalized",
+                    )
+                }
+            }
+        }
+    }
+}
+===== END FILE: app/src/main/java/com/example/ui/GraphLabViewModel.kt =====
+
+===== BEGIN FILE: app/src/main/java/com/example/ui/screens/PhysicsLabScreen.kt =====
+package com.example.ui.screens
+
+import androidx.compose.ui.semantics.Role
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.math.ExpressionEngine
+import com.example.math.NumberFormatMode
+import com.example.math.PhysicsMode
+import com.example.math.UnitSystem
+import com.example.ui.components.NumberFormatToggle
+import com.example.ui.components.PhysicsFormulaGrapherCard
+import com.example.ui.theme.GraphLabThemeExtras
+import com.example.ui.theme.MonoMediumStyle
+import com.example.ui.theme.MonoSmallStyle
+import kotlinx.coroutines.isActive
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+@Composable
+fun PhysicsLabScreen(
+    numberFormatMode: NumberFormatMode,
+    onNumberFormatChange: (NumberFormatMode) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BackHandler { onBack() }
+
+    val colorScheme = MaterialTheme.colorScheme
+    val extras = GraphLabThemeExtras.colors
+
+    var mode by rememberSaveable { mutableStateOf(PhysicsMode.PROJECTILE) }
+    var unitSystem by rememberSaveable { mutableStateOf(UnitSystem.SI) }
+
+    // Projectile parameters (internal SI)
+    var velocityMps by rememberSaveable { mutableFloatStateOf(20f) }
+    var angleDeg by rememberSaveable { mutableFloatStateOf(45f) }
+    var heightM by rememberSaveable { mutableFloatStateOf(0f) }
+    var gravityMps2 by rememberSaveable { mutableDoubleStateOf(9.81) }
+
+    // Harmonic oscillator parameters
+    var amplitude by rememberSaveable { mutableFloatStateOf(1.6f) }
+    var omega by rememberSaveable { mutableFloatStateOf(3.2f) }
+    var damping by rememberSaveable { mutableFloatStateOf(0.22f) }
+
+    // Live simulation playback
+    var simTimeSec by rememberSaveable { mutableDoubleStateOf(0.0) }
+    var isRunning by rememberSaveable { mutableStateOf(false) }
+
+    val distFactor = if (unitSystem == UnitSystem.SI) 1.0 else 3.28084
+    val distUnit = if (unitSystem == UnitSystem.SI) "m" else "ft"
+    val velUnit = if (unitSystem == UnitSystem.SI) "m/s" else "ft/s"
+
+    val thetaRad = angleDeg * PI / 180.0
+    val vx = velocityMps * cos(thetaRad)
+    val vy = velocityMps * sin(thetaRad)
+    val timeOfFlight = (vy + sqrt(max(0.0, vy * vy + 2.0 * gravityMps2 * heightM))) / gravityMps2
+    val maxHeightM = heightM + (vy * vy) / (2.0 * gravityMps2)
+    val rangeM = vx * timeOfFlight
+    val totalDuration = if (mode == PhysicsMode.PROJECTILE) timeOfFlight else 10.0
+
+    LaunchedEffect(isRunning, mode, totalDuration) {
+        if (!isRunning) return@LaunchedEffect
+        var lastNanos = 0L
+        while (isActive && isRunning) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000.0).coerceAtMost(0.05)
+                    val nextT = simTimeSec + dt
+                    if (nextT >= totalDuration) {
+                        simTimeSec = totalDuration
+                        isRunning = false
+                    } else {
+                        simTimeSec = nextT
+                    }
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
+
+    fun resetSim() {
+        isRunning = false
+        simTimeSec = 0.0
+    }
+
+    val isCompleted = simTimeSec >= totalDuration - 1e-3 && totalDuration > 0.0
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colorScheme.background),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 640.dp),
+        ) {
+            // Compact Navigation Header
+            Surface(
+                color = extras.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("physics_back_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back),
+                                    tint = colorScheme.onSurface,
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.module_physics_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colorScheme.onSurface,
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            // SI | FT/S segmented pill
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(extras.surfaceContainer)
+                                    .padding(3.dp),
+                            ) {
+                                UnitSystem.entries.forEach { sys ->
+                                    val selected = unitSystem == sys
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(
+                                                if (selected) extras.surfaceContainerLowest
+                                                else colorScheme.surface.copy(alpha = 0f),
+                                            )
+                                            .clickable(role = Role.Button) { unitSystem = sys }
+                                            .testTag("physics_unit_${sys.name.lowercase()}")
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (sys == UnitSystem.SI) "SI" else "FT/S",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { resetSim() },
+                                modifier = Modifier.testTag("physics_reset_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Reset simulation",
+                                    tint = colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // Segmented mode selector (Projectile vs Oscillator)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(extras.surfaceContainer)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    PhysicsMode.entries.forEach { item ->
+                        val active = mode == item
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) extras.surfaceContainerLowest else colorScheme.surface.copy(alpha = 0f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) {
+                                    mode = item
+                                    resetSim()
+                                }
+                                .testTag("physics_mode_${item.name.lowercase()}"),
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Trajectory / Oscillation Canvas Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = extras.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp)),
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(colorScheme.primary),
+                                )
+                                Text(
+                                    text = if (mode == PhysicsMode.PROJECTILE) "Projectile Motion" else "Damped Harmonic Oscillator",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colorScheme.onSurface,
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = extras.surfaceContainer,
+                            ) {
+                                val timeStr = ExpressionEngine.formatValue(
+                                    value = simTimeSec,
+                                    formatMode = numberFormatMode,
+                                    decimals = 2,
+                                    fixedDecimals = true,
+                                    maxDenominator = 16,
+                                    maxError = 0.03,
+                                )
+                                Text(
+                                    text = "t = $timeStr s",
+                                    style = MonoSmallStyle,
+                                    color = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .testTag("physics_sim_time"),
+                                )
+                            }
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(216.dp)
+                                .background(extras.surfaceContainerLow),
+                        ) {
+                            if (mode == PhysicsMode.PROJECTILE) {
+                                Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp)) {
+                                    val w = size.width
+                                    val h = size.height
+                                    // Subtle grid
+                                    for (i in 1..5) {
+                                        val gx = w * (i / 5f)
+                                        drawLine(extras.gridLine, Offset(gx, 0f), Offset(gx, h), 1.dp.toPx())
+                                    }
+                                    for (j in 1..3) {
+                                        val gy = h * (j / 4f)
+                                        drawLine(extras.gridLine, Offset(0f, gy), Offset(w, gy), 1.dp.toPx())
+                                    }
+                                    // Ground
+                                    drawLine(extras.axisLine, Offset(0f, h), Offset(w, h), 1.5.dp.toPx())
+
+                                    val maxWorldX = max(rangeM * 1.08, 40.0)
+                                    val maxWorldY = max(maxHeightM * 1.2, 15.0)
+                                    val scale = minOf(w / maxWorldX, h / maxWorldY)
+
+                                    fun toPx(wx: Double, wy: Double): Offset = Offset(
+                                        x = (wx * scale).toFloat(),
+                                        y = (h - wy * scale).toFloat(),
+                                    )
+
+                                    // Full predicted dashed trajectory
+                                    val predicted = Path()
+                                    val steps = 64
+                                    for (i in 0..steps) {
+                                        val t = (timeOfFlight * i) / steps
+                                        val wx = vx * t
+                                        val wy = max(0.0, heightM + vy * t - 0.5 * gravityMps2 * t * t)
+                                        val pt = toPx(wx, wy)
+                                        if (i == 0) predicted.moveTo(pt.x, pt.y) else predicted.lineTo(pt.x, pt.y)
+                                    }
+                                    drawPath(
+                                        path = predicted,
+                                        color = colorScheme.secondaryContainer,
+                                        style = Stroke(
+                                            width = 2.dp.toPx(),
+                                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                                        ),
+                                    )
+
+                                    // Active travelled solid path
+                                    val activeT = simTimeSec.coerceIn(0.0, timeOfFlight)
+                                    if (activeT > 0.0) {
+                                        val travelled = Path()
+                                        for (i in 0..48) {
+                                            val t = (activeT * i) / 48
+                                            val wx = vx * t
+                                            val wy = max(0.0, heightM + vy * t - 0.5 * gravityMps2 * t * t)
+                                            val pt = toPx(wx, wy)
+                                            if (i == 0) travelled.moveTo(pt.x, pt.y) else travelled.lineTo(pt.x, pt.y)
+                                        }
+                                        drawPath(
+                                            path = travelled,
+                                            color = colorScheme.primary,
+                                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                        )
+                                    }
+
+                                    // Projectile sphere & velocity vector
+                                    val curX = vx * activeT
+                                    val curY = max(0.0, heightM + vy * activeT - 0.5 * gravityMps2 * activeT * activeT)
+                                    val curPt = toPx(curX, curY)
+                                    val curVy = vy - gravityMps2 * activeT
+                                    val mag = hypot(vx, curVy).coerceAtLeast(1.0)
+                                    val vecPx = 24.dp.toPx()
+                                    val tipPt = Offset(
+                                        x = curPt.x + ((vx / mag) * vecPx).toFloat(),
+                                        y = curPt.y - ((curVy / mag) * vecPx).toFloat(),
+                                    )
+                                    drawLine(colorScheme.tertiary, curPt, tipPt, strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                                    drawCircle(extras.surfaceContainerLowest, 7.dp.toPx(), curPt)
+                                    drawCircle(colorScheme.primary, 5.dp.toPx(), curPt)
+                                }
+                            } else {
+                                Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp)) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val midY = h / 2f
+                                    drawLine(extras.axisLine, Offset(0f, midY), Offset(w, midY), 1.3.dp.toPx())
+                                    val tMax = 10.0
+                                    val yMaxPlot = max(1.0, amplitude * 1.25)
+
+                                    val wave = Path()
+                                    val envPos = Path()
+                                    val envNeg = Path()
+                                    val steps = 160
+                                    for (i in 0..steps) {
+                                        val t = tMax * (i.toDouble() / steps)
+                                        val env = amplitude * exp(-damping * t)
+                                        val xVal = env * cos(omega * t)
+                                        val px = ((t / tMax) * w).toFloat()
+                                        val py = (midY - (xVal / yMaxPlot) * (h * 0.45)).toFloat()
+                                        val pyEnvP = (midY - (env / yMaxPlot) * (h * 0.45)).toFloat()
+                                        val pyEnvN = (midY + (env / yMaxPlot) * (h * 0.45)).toFloat()
+                                        if (i == 0) {
+                                            wave.moveTo(px, py)
+                                            envPos.moveTo(px, pyEnvP)
+                                            envNeg.moveTo(px, pyEnvN)
+                                        } else {
+                                            wave.lineTo(px, py)
+                                            envPos.lineTo(px, pyEnvP)
+                                            envNeg.lineTo(px, pyEnvN)
+                                        }
+                                    }
+                                    val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                                    drawPath(envPos, colorScheme.tertiary.copy(alpha = 0.65f), style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+                                    drawPath(envNeg, colorScheme.tertiary.copy(alpha = 0.65f), style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+                                    drawPath(wave, colorScheme.primary, style = Stroke(2.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+                                    val curT = simTimeSec.coerceIn(0.0, tMax)
+                                    val curVal = amplitude * exp(-damping * curT) * cos(omega * curT)
+                                    val dotPt = Offset(
+                                        x = ((curT / tMax) * w).toFloat(),
+                                        y = (midY - (curVal / yMaxPlot) * (h * 0.45)).toFloat(),
+                                    )
+                                    drawCircle(extras.surfaceContainerLowest, 7.dp.toPx(), dotPt)
+                                    drawCircle(colorScheme.tertiary, 4.8.dp.toPx(), dotPt)
+                                }
+                            }
+
+                            // Launch / Pause / Replay button top-right
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colorScheme.primary,
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(role = Role.Button) {
+                                        if (isCompleted) {
+                                            simTimeSec = 0.0
+                                            isRunning = true
+                                        } else {
+                                            isRunning = !isRunning
+                                        }
+                                    }
+                                    .testTag("physics_play_pause_button"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            isRunning -> Icons.Rounded.Pause
+                                            isCompleted -> Icons.Rounded.Replay
+                                            else -> Icons.Rounded.PlayArrow
+                                        },
+                                        contentDescription = "Play or pause simulation",
+                                        tint = colorScheme.onPrimary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = when {
+                                            isRunning -> "Pause"
+                                            isCompleted -> "Replay"
+                                            simTimeSec > 0.0 -> "Resume"
+                                            else -> "Launch"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colorScheme.onPrimary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Live Telemetry Readout Grid (Header + 3-col tiles matching Stitch)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Telemetry",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                        NumberFormatToggle(
+                            mode = numberFormatMode,
+                            onModeChange = onNumberFormatChange,
+                            testTagPrefix = "physics_format",
+                        )
+                    }
+
+                    if (mode == PhysicsMode.PROJECTILE) {
+                        val rangeStr = ExpressionEngine.formatValue(
+                            value = rangeM * distFactor,
+                            formatMode = numberFormatMode,
+                            decimals = 1,
+                            fixedDecimals = true,
+                            maxDenominator = 16,
+                            maxError = 0.03,
+                        )
+                        val peakStr = ExpressionEngine.formatValue(
+                            value = maxHeightM * distFactor,
+                            formatMode = numberFormatMode,
+                            decimals = 1,
+                            fixedDecimals = true,
+                            maxDenominator = 16,
+                            maxError = 0.03,
+                        )
+                        val flightStr = ExpressionEngine.formatValue(
+                            value = timeOfFlight,
+                            formatMode = numberFormatMode,
+                            decimals = 2,
+                            fixedDecimals = true,
+                            maxDenominator = 16,
+                            maxError = 0.03,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MetricTile(
+                                label = "Range (R)",
+                                value = "$rangeStr $distUnit",
+                                valueColor = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MetricTile(
+                                label = "Peak (H)",
+                                value = "$peakStr $distUnit",
+                                valueColor = colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MetricTile(
+                                label = "Flight (T)",
+                                value = "$flightStr s",
+                                valueColor = colorScheme.tertiary,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        val period = (2.0 * PI) / omega
+                        val freq = omega / (2.0 * PI)
+                        val qFactor = if (damping > 0.01f) omega / (2.0 * damping) else Double.POSITIVE_INFINITY
+                        val periodStr = ExpressionEngine.formatValue(period, numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)
+                        val freqStr = ExpressionEngine.formatValue(freq, numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)
+                        val qStr = if (qFactor.isFinite()) {
+                            ExpressionEngine.formatValue(qFactor, numberFormatMode, decimals = 1, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)
+                        } else {
+                            "∞"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MetricTile("Period (T)", "$periodStr s", colorScheme.onSurface, Modifier.weight(1f))
+                            MetricTile("Freq (f)", "$freqStr Hz", colorScheme.primary, Modifier.weight(1f))
+                            MetricTile("Q Factor", qStr, colorScheme.tertiary, Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // Unit-Aware Initial Conditions & Gravity Presets Card
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (mode == PhysicsMode.PROJECTILE) "Initial Conditions" else "Oscillator Parameters",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = if (mode == PhysicsMode.PROJECTILE) "Air drag: Off" else "Underdamped",
+                            style = MonoSmallStyle,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = extras.surfaceContainerLowest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                    ) {
+                        Column {
+                            if (mode == PhysicsMode.PROJECTILE) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    ParameterSlider(
+                                        label = "Launch Speed (v₀)",
+                                        valueText = "${ExpressionEngine.formatValue(velocityMps * distFactor, numberFormatMode, decimals = 1, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} $velUnit",
+                                        value = velocityMps,
+                                        range = 5f..40f,
+                                        onValueChange = {
+                                            velocityMps = it
+                                            resetSim()
+                                        },
+                                    )
+                                }
+                                HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    ParameterSlider(
+                                        label = "Launch Angle (θ)",
+                                        valueText = "${ExpressionEngine.formatValue(angleDeg.toDouble(), numberFormatMode, decimals = 1, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)}°",
+                                        value = angleDeg,
+                                        range = 10f..85f,
+                                        onValueChange = {
+                                            angleDeg = it
+                                            resetSim()
+                                        },
+                                    )
+                                }
+                                HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+                                // Gravity Presets (Earth / Moon / Mars)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "Gravity (g)",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = "${ExpressionEngine.formatValue(gravityMps2 * distFactor, numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} $distUnit/s²",
+                                            style = MonoSmallStyle,
+                                            color = colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(
+                                            "Earth" to 9.81,
+                                            "Moon" to 1.62,
+                                            "Mars" to 3.72,
+                                        ).forEach { (name, gVal) ->
+                                            val active = kotlin.math.abs(gravityMps2 - gVal) < 0.05
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = if (active) colorScheme.primary else extras.surfaceContainer,
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clickable(role = Role.Button) {
+                                                        gravityMps2 = gVal
+                                                        resetSim()
+                                                    }
+                                                    .testTag("gravity_preset_${name.lowercase()}"),
+                                            ) {
+                                                Text(
+                                                    text = name,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (active) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    ParameterSlider(
+                                        label = "Amplitude (A)",
+                                        valueText = "${ExpressionEngine.formatValue(amplitude * distFactor, numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} $distUnit",
+                                        value = amplitude,
+                                        range = 0.5f..3.0f,
+                                        onValueChange = {
+                                            amplitude = it
+                                            resetSim()
+                                        },
+                                    )
+                                    ParameterSlider(
+                                        label = "Angular Freq (ω)",
+                                        valueText = "${ExpressionEngine.formatValue(omega.toDouble(), numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} rad/s",
+                                        value = omega,
+                                        range = 1.0f..8.0f,
+                                        onValueChange = {
+                                            omega = it
+                                            resetSim()
+                                        },
+                                    )
+                                    ParameterSlider(
+                                        label = "Damping (γ)",
+                                        valueText = "${ExpressionEngine.formatValue(damping.toDouble(), numberFormatMode, decimals = 2, fixedDecimals = true, maxDenominator = 16, maxError = 0.03)} s⁻¹",
+                                        value = damping,
+                                        range = 0f..0.8f,
+                                        onValueChange = {
+                                            damping = it
+                                            resetSim()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Physics Formula Plotter & Dynamic 2D/3D Graph
+                PhysicsFormulaGrapherCard(
+                    velocityMps = velocityMps,
+                    angleDeg = angleDeg,
+                    gravityMps2 = gravityMps2,
+                )
+
+                // Governing Equations Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = extras.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = if (mode == PhysicsMode.PROJECTILE) "Kinematics Model" else "Differential Equation",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = if (mode == PhysicsMode.PROJECTILE) {
+                                "y(t) = v₀·sin(θ)·t − ½·g·t²"
+                            } else {
+                                "x(t) = A·e^(−γt)·cos(ωt)"
+                            },
+                            style = MonoSmallStyle,
+                            color = colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    val extras = GraphLabThemeExtras.colors
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = extras.surfaceContainerLowest,
+        modifier = modifier.border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
+            Text(text = value, style = MonoMediumStyle, color = valueColor)
+        }
+    }
+}
+
+@Composable
+private fun ParameterSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = colorScheme.onSurface)
+            Text(text = valueText, style = MonoSmallStyle, color = colorScheme.primary)
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+        )
+    }
+}
+===== END FILE: app/src/main/java/com/example/ui/screens/PhysicsLabScreen.kt =====

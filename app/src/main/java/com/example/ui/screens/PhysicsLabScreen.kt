@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.semantics.Role
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -85,23 +87,23 @@ fun PhysicsLabScreen(
     val colorScheme = MaterialTheme.colorScheme
     val extras = GraphLabThemeExtras.colors
 
-    var mode by remember { mutableStateOf(PhysicsMode.PROJECTILE) }
-    var unitSystem by remember { mutableStateOf(UnitSystem.SI) }
+    var mode by rememberSaveable { mutableStateOf(PhysicsMode.PROJECTILE) }
+    var unitSystem by rememberSaveable { mutableStateOf(UnitSystem.SI) }
 
     // Projectile parameters (internal SI)
-    var velocityMps by remember { mutableFloatStateOf(20f) }
-    var angleDeg by remember { mutableFloatStateOf(45f) }
-    var heightM by remember { mutableFloatStateOf(0f) }
-    var gravityMps2 by remember { mutableDoubleStateOf(9.81) }
+    var velocityMps by rememberSaveable { mutableFloatStateOf(20f) }
+    var angleDeg by rememberSaveable { mutableFloatStateOf(45f) }
+    var heightM by rememberSaveable { mutableFloatStateOf(0f) }
+    var gravityMps2 by rememberSaveable { mutableDoubleStateOf(9.81) }
 
     // Harmonic oscillator parameters
-    var amplitude by remember { mutableFloatStateOf(1.6f) }
-    var omega by remember { mutableFloatStateOf(3.2f) }
-    var damping by remember { mutableFloatStateOf(0.22f) }
+    var amplitude by rememberSaveable { mutableFloatStateOf(1.6f) }
+    var omega by rememberSaveable { mutableFloatStateOf(3.2f) }
+    var damping by rememberSaveable { mutableFloatStateOf(0.22f) }
 
     // Live simulation playback
-    var simTimeSec by remember { mutableDoubleStateOf(0.0) }
-    var isRunning by remember { mutableStateOf(false) }
+    var simTimeSec by rememberSaveable { mutableDoubleStateOf(0.0) }
+    var isRunning by rememberSaveable { mutableStateOf(false) }
 
     val distFactor = if (unitSystem == UnitSystem.SI) 1.0 else 3.28084
     val distUnit = if (unitSystem == UnitSystem.SI) "m" else "ft"
@@ -208,7 +210,7 @@ fun PhysicsLabScreen(
                                                 if (selected) extras.surfaceContainerLowest
                                                 else colorScheme.surface.copy(alpha = 0f),
                                             )
-                                            .clickable { unitSystem = sys }
+                                            .clickable(role = Role.Button) { unitSystem = sys }
                                             .testTag("physics_unit_${sys.name.lowercase()}")
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
                                         contentAlignment = Alignment.Center,
@@ -264,7 +266,7 @@ fun PhysicsLabScreen(
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     mode = item
                                     resetSim()
                                 }
@@ -481,7 +483,7 @@ fun PhysicsLabScreen(
                                     .padding(10.dp)
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable {
+                                    .clickable(role = Role.Button) {
                                         if (isCompleted) {
                                             simTimeSec = 0.0
                                             isRunning = true
@@ -707,7 +709,7 @@ fun PhysicsLabScreen(
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
                                                     .clip(RoundedCornerShape(999.dp))
-                                                    .clickable {
+                                                    .clickable(role = Role.Button) {
                                                         gravityMps2 = gVal
                                                         resetSim()
                                                     }

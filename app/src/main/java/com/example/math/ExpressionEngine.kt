@@ -237,9 +237,9 @@ private data class BinaryNode(val op: Char, val left: ExprNode, val right: ExprN
             '+' -> l + r
             '-' -> l - r
             '*' -> l * r
-            '/' -> if (abs(r) < 1e-12) Double.NaN else l / r
+            '/' -> if (abs(r) < 1e-15) Double.NaN else l / r
             '^' -> l.pow(r)
-            '%' -> if (abs(r) < 1e-12) Double.NaN else l % r
+            '%' -> if (abs(r) < 1e-15) Double.NaN else l % r
             else -> Double.NaN
         }
     }
@@ -293,7 +293,7 @@ private data class FunctionNode(val name: String, val args: List<ExprNode>) : Ex
             "min" -> if (v2.isFinite()) min(v, v2) else v
             "max" -> if (v2.isFinite()) max(v, v2) else v
             "pow" -> if (v2.isFinite()) v.pow(v2) else Double.NaN
-            "mod" -> if (!v2.isFinite() || abs(v2) < 1e-12) Double.NaN else v % v2
+            "mod" -> if (!v2.isFinite() || abs(v2) < 1e-15) Double.NaN else v % v2
             else -> Double.NaN
         }
     }
@@ -318,6 +318,8 @@ object ExpressionEngine {
         "tau" to (2.0 * Math.PI),
         "phi" to ((1.0 + sqrt(5.0)) / 2.0),
     )
+
+    private const val MAX_LENGTH = 500
 
     private val sortedConstants = constants.keys.sortedByDescending { it.length }
 
@@ -350,7 +352,6 @@ object ExpressionEngine {
             .replace("√", "sqrt")
             .replace("²", "^2")
             .replace("³", "^3")
-            .replace(Regex("\\|([^|]+)\\|"), "abs($1)")
     }
 
     fun normalizeInput(raw: String): String {
@@ -454,6 +455,7 @@ object ExpressionEngine {
 
     private fun parsePureExpression(expr: String): ParseResult {
         if (expr.isBlank()) return ParseResult.Error("Enter an expression")
+        if (expr.length > MAX_LENGTH) return ParseResult.Error("Expression is too long")
         return try {
             val tokens = insertImplicitMultiplication(tokenize(expr))
             val parser = Parser(tokens)
@@ -504,7 +506,7 @@ object ExpressionEngine {
         angleMode: AngleMode = AngleMode.RAD,
         maxDenominator: Int = 20,
         maxError: Double = 0.002,
-        piTolerance: Double = 0.012,
+        piTolerance: Double = 0.001,
     ): String {
         if (!value.isFinite()) return "undefined"
         val clean = if (abs(value) < 1e-10) 0.0 else value
@@ -517,7 +519,8 @@ object ExpressionEngine {
                         val sign = if (k < 0) "-" else ""
                         val ak = abs(k)
                         val numStr = if (ak == 1) "π" else "${ak}π"
-                        return if (d == 1) "$sign$numStr" else "$sign$numStr/$d"
+                        val mark = if (abs(clean - (k * Math.PI) / d) > 1e-9) "≈" else ""
+                        return if (d == 1) "$mark$sign$numStr" else "$mark$sign$numStr/$d"
                     }
                 }
             }
@@ -544,7 +547,8 @@ object ExpressionEngine {
                 val g = gcd(bestP, bestQ)
                 val p = bestP / g
                 val q = bestQ / g
-                return if (q == 1L) "$sign$p" else "$sign$p/$q"
+                val mark = if (abs(absVal - p.toDouble() / q) > 1e-9) "≈" else ""
+                return if (q == 1L) "$mark$sign$p" else "$mark$sign$p/$q"
             }
         }
         return if (fixedDecimals) {
@@ -563,6 +567,17 @@ object ExpressionEngine {
         }
     }
 
+    /** Full-precision text of a result, safe to put back into the input and reuse. */
+    fun toInputString(value: Double): String {
+        if (value == 0.0) return "0"
+        val magnitude = abs(value)
+        return if (magnitude >= 1e-9 && magnitude < 1e15) {
+            java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+        } else {
+            value.toString()
+        }
+    }
+
     private fun gcd(x: Long, y: Long): Long {
         var a = abs(x)
         var b = abs(y)
@@ -576,6 +591,7 @@ object ExpressionEngine {
 
     private fun tokenize(input: String): List<Token> {
         val tokens = mutableListOf<Token>()
+        var openBars = 0
         var i = 0
         while (i < input.length) {
             val c = input[i]
@@ -588,6 +604,15 @@ object ExpressionEngine {
                     while (i < input.length && (input[i].isDigit() || (input[i] == '.' && !hasDot))) {
                         if (input[i] == '.') hasDot = true
                         i++
+                    }
+                    // Scientific notation: 2e3, 1.5E-2. A bare "2e" or "2e^x" still means 2 * e.
+                    if (i < input.length && (input[i] == 'e' || input[i] == 'E')) {
+                        var j = i + 1
+                        if (j < input.length && (input[j] == '+' || input[j] == '-')) j++
+                        if (j < input.length && input[j].isDigit()) {
+                            while (j < input.length && input[j].isDigit()) j++
+                            i = j
+                        }
                     }
                     val numStr = input.substring(start, i)
                     val num = numStr.toDoubleOrNull() ?: throw ParseException("Invalid number: $numStr")
@@ -626,7 +651,20 @@ object ExpressionEngine {
                     i++
                 }
                 c == '|' -> {
-                    throw ParseException("Use abs(...) for absolute value")
+                    val prev = tokens.lastOrNull()
+                    // A bar after a value closes the open one; with none open, "2|x|" starts a new one.
+                    val opens = openBars == 0 || prev == null || (prev is Token.Op && prev.char != '!') ||
+                        prev == Token.LParen || prev == Token.Comma ||
+                        (prev is Token.Ident && prev.name in functions)
+                    if (opens) {
+                        openBars++
+                        tokens.add(Token.Ident("abs"))
+                        tokens.add(Token.LParen)
+                    } else {
+                        openBars--
+                        tokens.add(Token.RParen)
+                    }
+                    i++
                 }
                 else -> throw ParseException("Unexpected symbol '$c'")
             }

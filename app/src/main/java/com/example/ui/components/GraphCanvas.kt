@@ -1,14 +1,32 @@
 package com.example.ui.components
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.focusable
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -437,11 +455,12 @@ fun InteractiveGraphCanvas(
     }
 
     val tickTextColor = colorScheme.onSurfaceVariant.toArgb()
-    val tickPaint = remember(tickTextColor) {
+    val tickTextSize = with(LocalDensity.current) { 11.sp.toPx() }
+    val tickPaint = remember(tickTextColor, tickTextSize) {
         Paint().apply {
             isAntiAlias = true
             color = tickTextColor
-            textSize = 26f
+            textSize = tickTextSize
             typeface = Typeface.MONOSPACE
         }
     }
@@ -460,6 +479,26 @@ fun InteractiveGraphCanvas(
         selectedYOfX?.derivativeAt(traceX, angleMode, paramA, paramB, y = 0.0) ?: Double.NaN
     }
 
+    val latestViewport by rememberUpdatedState(viewport)
+    val latestTraceX by rememberUpdatedState(traceX)
+    val latestOnViewportChange by rememberUpdatedState(onViewportChange)
+    val latestOnTraceXChange by rememberUpdatedState(onTraceXChange)
+    val moveTrace = { direction: Int ->
+        val v = latestViewport
+        latestOnTraceXChange((latestTraceX + direction * v.xSpan / 50.0).coerceIn(v.xMin, v.xMax))
+    }
+    val graphDescription = buildString {
+        append("Graph. ")
+        val visible = curves.filter { it.isVisible && it.expression.isNotBlank() }
+        if (visible.isEmpty()) append("No visible curves. ")
+        visible.forEach { append("${it.label} = ${it.expression}. ") }
+        val f = { v: Double -> ExpressionEngine.formatNumber(v, 2) }
+        append("x from ${f(viewport.xMin)} to ${f(viewport.xMax)}, y from ${f(viewport.yMin)} to ${f(viewport.yMax)}.")
+        if (traceEnabled && traceY.isFinite()) append(" Trace at x ${f(traceX)}, y ${f(traceY)}.")
+    }
+    val traceLeftLabel = "Move trace left"
+    val traceRightLabel = "Move trace right"
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -470,35 +509,69 @@ fun InteractiveGraphCanvas(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("graph_studio_canvas")
-                .pointerInput(traceEnabled, viewport.xMin, viewport.xMax, viewport.yMin, viewport.yMax) {
-                    if (traceEnabled) {
-                        detectHorizontalDragGestures { change, _ ->
-                            change.consume()
-                            val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            onTraceXChange(viewport.xMin + frac * viewport.xSpan)
-                        }
-                    } else {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val newXSpan = (viewport.xSpan / zoom).coerceIn(0.4, 1000.0)
-                            val newYSpan = (viewport.ySpan / zoom).coerceIn(0.4, 1000.0)
-                            val dx = -(pan.x / size.width.toFloat()) * newXSpan
-                            val dy = (pan.y / size.height.toFloat()) * newYSpan
-                            onViewportChange(
-                                GraphViewport(
-                                    centerX = viewport.centerX + dx,
-                                    centerY = viewport.centerY + dy,
-                                    xSpan = newXSpan,
-                                    ySpan = newYSpan,
-                                )
-                            )
-                        }
+                .focusable()
+                .onKeyEvent { event ->
+                    if (!traceEnabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    when (event.key) {
+                        Key.DirectionLeft -> { moveTrace(-1); true }
+                        Key.DirectionRight -> { moveTrace(1); true }
+                        else -> false
                     }
                 }
-                .pointerInput(traceEnabled, viewport.xMin, viewport.xSpan) {
+                .semantics {
+                    contentDescription = graphDescription
+                    if (traceEnabled) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(traceLeftLabel) { moveTrace(-1); true },
+                            CustomAccessibilityAction(traceRightLabel) { moveTrace(1); true },
+                        )
+                    }
+                }
+                // Not keyed on the viewport: that would restart the detector in mid-gesture.
+                .pointerInput(traceEnabled) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var view = latestViewport
+                        var travel = Offset.Zero
+                        var active = false
+                        var multiTouch = false
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.size >= 2) {
+                                // Two fingers always zoom and pan, with trace on or off.
+                                multiTouch = true
+                                view = view.transformed(event.calculatePan(), event.calculateZoom(), size.width, size.height)
+                                latestOnViewportChange(view)
+                                event.changes.forEach { it.consume() }
+                            } else if (pressed.size == 1 && !multiTouch) {
+                                val change = pressed.first()
+                                if (change.isConsumed) break
+                                val delta = change.positionChange()
+                                travel += delta
+                                if (!active && travel.getDistance() > viewConfiguration.touchSlop) {
+                                    // With trace on, leave vertical swipes to the surrounding scroll container.
+                                    active = !traceEnabled || abs(travel.x) > abs(travel.y)
+                                }
+                                if (active) {
+                                    if (traceEnabled) {
+                                        val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                        latestOnTraceXChange(view.xMin + frac * view.xSpan)
+                                    } else {
+                                        view = view.transformed(delta, 1f, size.width, size.height)
+                                        latestOnViewportChange(view)
+                                    }
+                                    change.consume()
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(traceEnabled) {
                     detectTapGestures { offset ->
                         if (traceEnabled) {
                             val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            onTraceXChange(viewport.xMin + frac * viewport.xSpan)
+                            latestOnTraceXChange(latestViewport.xMin + frac * latestViewport.xSpan)
                         }
                     }
                 },
@@ -659,7 +732,7 @@ fun InteractiveGraphCanvas(
                             .weight(1f)
                             .clip(RoundedCornerShape(999.dp))
                             .then(
-                                if (onOpenInspection != null) Modifier.clickable(onClick = onOpenInspection)
+                                if (onOpenInspection != null) Modifier.clickable(role = Role.Button, onClick = onOpenInspection)
                                 else Modifier
                             )
                             .testTag("graph_trace_inspect_pill")
@@ -698,7 +771,7 @@ fun InteractiveGraphCanvas(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onOpenInspection)
+                                    .clickable(role = Role.Button, onClick = onOpenInspection)
                                     .testTag("graph_trace_inspect_chip"),
                             ) {
                                 Text(
@@ -716,7 +789,7 @@ fun InteractiveGraphCanvas(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onClearTrace)
+                                    .clickable(role = Role.Button, onClick = onClearTrace)
                                     .testTag("graph_trace_clear_button"),
                             ) {
                                 Text(
@@ -799,4 +872,15 @@ fun InteractiveGraphCanvas(
             }
         }
     }
+}
+
+private fun GraphViewport.transformed(pan: Offset, zoom: Float, width: Int, height: Int): GraphViewport {
+    val newXSpan = (xSpan / zoom).coerceIn(0.4, 1000.0)
+    val newYSpan = (ySpan / zoom).coerceIn(0.4, 1000.0)
+    return GraphViewport(
+        centerX = centerX - (pan.x / width.toFloat()) * newXSpan,
+        centerY = centerY + (pan.y / height.toFloat()) * newYSpan,
+        xSpan = newXSpan,
+        ySpan = newYSpan,
+    )
 }

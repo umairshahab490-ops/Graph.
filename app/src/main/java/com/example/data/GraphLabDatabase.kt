@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [SavedProjectEntity::class], version = 2, exportSchema = false)
+@Database(entities = [SavedProjectEntity::class], version = 3, exportSchema = true)
 abstract class GraphLabDatabase : RoomDatabase() {
     abstract fun projectDao(): ProjectDao
 
@@ -24,6 +24,13 @@ abstract class GraphLabDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE saved_projects ADD COLUMN paramA REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE saved_projects ADD COLUMN paramB REAL NOT NULL DEFAULT 1.0")
+            }
+        }
+
         fun getInstance(context: Context): GraphLabDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -31,7 +38,7 @@ abstract class GraphLabDatabase : RoomDatabase() {
                     GraphLabDatabase::class.java,
                     "graph_lab.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -152,7 +153,7 @@ fun CalculatorScreen(
                                             if (selected) extras.surfaceContainerLowest
                                             else colorScheme.surface.copy(alpha = 0f),
                                         )
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             if (!selected) onToggleAngleMode()
                                         }
                                         .testTag("calculator_angle_${mode.name.lowercase()}")
@@ -197,7 +198,7 @@ fun CalculatorScreen(
                                 modifier = Modifier
                                     .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onSelectHistoryExpression(entry.expression) },
+                                    .clickable(role = Role.Button) { onSelectHistoryExpression(entry.expression) },
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -280,7 +281,7 @@ fun CalculatorScreen(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable { onAppendToken("x") }
+                                        .clickable(role = Role.Button) { onAppendToken("x") }
                                         .testTag("calc_key_x"),
                                 ) {
                                     Text(
@@ -296,7 +297,7 @@ fun CalculatorScreen(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable(onClick = onPlotExpression)
+                                        .clickable(role = Role.Button, onClick = onPlotExpression)
                                         .testTag("calculator_plot_button"),
                                 ) {
                                     Row(
@@ -567,7 +568,7 @@ private fun CalcSmallKey(
             .height(48.dp)
             .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -603,7 +604,7 @@ private fun CalcPadKey(
                 else Modifier,
             )
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -633,7 +634,7 @@ private fun CalcIconPadKey(
             .height(48.dp)
             .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .testTag(testTag),
     ) {
         Box(contentAlignment = Alignment.Center) {

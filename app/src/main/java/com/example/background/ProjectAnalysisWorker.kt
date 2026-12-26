@@ -38,6 +38,8 @@ class ProjectAnalysisWorker(
                     curves = project.toPlotCurves(),
                     viewport = project.toViewport(),
                     angleMode = project.toAngleMode(),
+                    paramA = project.paramA,
+                    paramB = project.paramB,
                 )
                 dao.updateAnalysisSummary(project.id, summary)
             }
@@ -65,6 +67,10 @@ class ProjectAnalysisWorker(
                 ExistingWorkPolicy.REPLACE,
                 request,
             )
+        }
+
+        fun cancelPeriodicSync(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_NAME)
         }
 
         fun schedulePeriodicSync(context: Context) {

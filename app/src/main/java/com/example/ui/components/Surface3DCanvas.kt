@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -70,26 +72,32 @@ fun Surface3DCanvas(
         }
     }
 
+    val latestAzimuth by rememberUpdatedState(azimuthDeg)
+    val latestElevation by rememberUpdatedState(elevationDeg)
+    val latestZoom by rememberUpdatedState(zoom)
+    val latestOnOrbitChange by rememberUpdatedState(onOrbitChange)
+    val latestOnZoomChange by rememberUpdatedState(onZoomChange)
+
     val gestureModifier = if (onZoomChange != null) {
-        Modifier.pointerInput(azimuthDeg, elevationDeg, zoom) {
+        Modifier.pointerInput(Unit) {
             detectTransformGestures { _, pan, zoomFactor, _ ->
                 if (abs(pan.x) > 0.2f || abs(pan.y) > 0.2f) {
-                    val nextAz = ((azimuthDeg - pan.x * 0.45f) % 360f + 360f) % 360f
-                    val nextEl = (elevationDeg + pan.y * 0.35f).coerceIn(-85f, 85f)
-                    onOrbitChange(nextAz, nextEl)
+                    val nextAz = ((latestAzimuth - pan.x * 0.45f) % 360f + 360f) % 360f
+                    val nextEl = (latestElevation + pan.y * 0.35f).coerceIn(-85f, 85f)
+                    latestOnOrbitChange(nextAz, nextEl)
                 }
                 if (abs(zoomFactor - 1f) > 0.005f) {
-                    onZoomChange((zoom * zoomFactor).coerceIn(0.55f, 2.4f))
+                    latestOnZoomChange?.invoke((latestZoom * zoomFactor).coerceIn(0.55f, 2.4f))
                 }
             }
         }
     } else {
-        Modifier.pointerInput(azimuthDeg, elevationDeg) {
+        Modifier.pointerInput(Unit) {
             detectDragGestures { change, dragAmount ->
                 change.consume()
-                val nextAz = ((azimuthDeg - dragAmount.x * 0.45f) % 360f + 360f) % 360f
-                val nextEl = (elevationDeg + dragAmount.y * 0.35f).coerceIn(-85f, 85f)
-                onOrbitChange(nextAz, nextEl)
+                val nextAz = ((latestAzimuth - dragAmount.x * 0.45f) % 360f + 360f) % 360f
+                val nextEl = (latestElevation + dragAmount.y * 0.35f).coerceIn(-85f, 85f)
+                latestOnOrbitChange(nextAz, nextEl)
             }
         }
     }

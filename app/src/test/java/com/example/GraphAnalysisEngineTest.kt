@@ -67,8 +67,8 @@ class GraphAnalysisEngineTest {
         assertEquals(0.0, inspection.derivative, 1e-4)
         assertEquals(-1.0, inspection.secondDerivative, 1e-2)
         assertNotNull(inspection.nearestRoot)
-        // Nearest root of sin(x) to pi/2 ≈ 1.5708 is pi ≈ 3.14159 (or 0.0, equidistant; either is 1.5708 away)
-        assertTrue(kotlin.math.abs(inspection.nearestRoot!! - PI) < 1e-3 || kotlin.math.abs(inspection.nearestRoot!!) < 1e-3)
+        val nearestRoot = inspection.nearestRoot!!
+        assertTrue(kotlin.math.abs(nearestRoot - PI) < 1e-3 || kotlin.math.abs(nearestRoot) < 1e-3)
         // Intersection of sin(x) = 0.35*x nearest pi/2 is ≈ 2.2389
         assertNotNull(inspection.intersectionX)
         assertEquals(2.2389, inspection.intersectionX!!, 1e-2)

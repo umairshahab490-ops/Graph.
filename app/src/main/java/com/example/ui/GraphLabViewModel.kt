@@ -1196,4 +1196,36 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    fun openScannedIn3DStudio() {
+        val state = _uiState.value
+        val raw = state.scanner.editedExpression.trim()
+            .ifEmpty { state.scanner.selectedCandidate?.expression.orEmpty() }
+        if (raw.isEmpty()) {
+            _uiState.update {
+                it.copy(scanner = it.scanner.copy(errorMessage = "Enter or scan an equation first."))
+            }
+            return
+        }
+        val normalized = EquationScannerEngine.normalizeOcrMathLine(raw, stripExplicitYPrefix = true)
+            .ifEmpty { raw }
+        val surfaceExpr = normalized.replace(Regex("^z\\s*=\\s*", RegexOption.IGNORE_CASE), "").trim()
+        val parsed = ExpressionEngine.parseRelation(surfaceExpr)
+        if (parsed is RelationParseResult.Error) {
+            _uiState.update {
+                it.copy(scanner = it.scanner.copy(errorMessage = parsed.message))
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                activeTab = AppTab.GRAPH,
+                subRoute = SubRoute.UNIFIED_GRAPH_3D,
+                unifiedViewMode = ViewDimensionMode.SPLIT,
+                unifiedExpression = surfaceExpr,
+                scanner = ScannerUiState(),
+                statusBanner = "Opened 3D surface z = $surfaceExpr",
+            )
+        }
+    }
 }

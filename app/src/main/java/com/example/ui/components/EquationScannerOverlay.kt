@@ -96,6 +96,7 @@ import com.example.R
 import com.example.background.EquationOcrProcessor
 import com.example.math.ExpressionEngine
 import com.example.math.RelationParseResult
+import com.example.math.ScannedEquationKind
 import com.example.math.ScannerTarget
 import com.example.ui.ScannerUiState
 import com.example.ui.theme.DarkOutlineVariant
@@ -119,10 +120,14 @@ private data class ScannerSamplePreset(
 )
 
 private val textbookSamples = listOf(
-    ScannerSamplePreset("sin(2x)+½cos(x)", "f(x) = sin(2x) + ½cos(x)"),
-    ScannerSamplePreset("x² − 2x − 3", "1. Sketch y = x² − 2x − 3"),
+    ScannerSamplePreset("y ≤ x² − 2", "y ≤ x² − 2"),
+    ScannerSamplePreset("x² + y² < 9", "x² + y² < 9"),
+    ScannerSamplePreset("y = v₀sinθ·t − ½gt²", "y = v₀sinθ·t − ½gt²"),
+    ScannerSamplePreset("V(r) = kq / r", "V(r) = kq / r"),
+    ScannerSamplePreset("N(t) = N₀e⁻ˡᵗ", "N(t) = N₀e^(-λt)"),
+    ScannerSamplePreset("z = sin(x)cos(y)", "z = sin(x)cos(y)"),
+    ScannerSamplePreset("sin²(x) + cos(2x)", "f(x) = sin²(x) + cos(2x)"),
     ScannerSamplePreset("e⁻⁰·²ˣsin(3x)", "y = exp(-0.2*x)*sin(3x)"),
-    ScannerSamplePreset("√(9 − x²)", "2. Circle arc y = √(9 − x²)"),
 )
 
 @Composable
@@ -138,6 +143,7 @@ fun EquationScannerOverlay(
     onSelectCandidate: (Int) -> Unit,
     onUpdateEditedExpression: (String) -> Unit,
     onApplyEquation: (addAsNewCurve: Boolean) -> Unit,
+    onOpenIn3D: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     BackHandler(enabled = true) {
@@ -234,7 +240,11 @@ fun EquationScannerOverlay(
                         }
                         if (bitmap != null) {
                             coroutineScope.launch(Dispatchers.Default) {
-                                val outcome = EquationOcrProcessor.recognizeFromBitmap(bitmap, cropCenterRoi = true)
+                                val outcome = EquationOcrProcessor.recognizeFromBitmap(
+                                    bitmap = bitmap,
+                                    cropCenterRoi = true,
+                                    allowFallbackPasses = false,
+                                )
                                 onLiveHintChange(outcome.candidates.firstOrNull()?.expression)
                             }
                         }
@@ -370,8 +380,14 @@ fun EquationScannerOverlay(
                                     .padding(14.dp)
                                     .border(1.dp, DarkPrimary.copy(alpha = 0.55f), RoundedCornerShape(999.dp)),
                             ) {
+                                val hint = scannerState.liveHintExpression.orEmpty()
+                                val hintText = if (hint.contains('=') || hint.contains('<') || hint.contains('>')) {
+                                    hint
+                                } else {
+                                    "f(x) = $hint"
+                                }
                                 Text(
-                                    text = formatMathAnnotatedString("f(x) = ${scannerState.liveHintExpression}"),
+                                    text = formatMathAnnotatedString(hintText),
                                     style = MonoSmallStyle,
                                     color = DarkOnSurface,
                                     maxLines = 1,
@@ -539,37 +555,68 @@ fun EquationScannerOverlay(
 
                 // Error Banner (when no valid equation found or syntax edit fails)
                 if (scannerState.errorMessage != null && !scannerState.isProcessing) {
+                    var showErrorRaw by remember(scannerState.rawRecognizedText) { mutableStateOf(false) }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = scannerState.errorMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(role = Role.Button, onClick = onRetake),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.scanner_retake),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onError,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    text = scannerState.errorMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                Spacer(Modifier.width(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(role = Role.Button, onClick = onRetake),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.scanner_retake),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onError,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                            if (scannerState.rawRecognizedText.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.08f),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(role = Role.Button) { showErrorRaw = !showErrorRaw }
+                                        .testTag("scanner_raw_ocr_toggle"),
+                                ) {
+                                    Text(
+                                        text = if (showErrorRaw) "Hide Raw OCR" else "Show Raw OCR",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                                if (showErrorRaw) {
+                                    Text(
+                                        text = scannerState.rawRecognizedText,
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                }
                             }
                         }
                     }
@@ -577,12 +624,22 @@ fun EquationScannerOverlay(
 
                 // Recognized Result Card + Multi-Equation Book Page Picker
                 if (scannerState.hasResult && !scannerState.isProcessing) {
+                    val selectedCandidate = scannerState.selectedCandidate
+                    val isSurface3D = selectedCandidate?.kind == ScannedEquationKind.SURFACE_3D
                     val activeExpr = scannerState.editedExpression
-                    val editValidationError = remember(activeExpr) {
-                        if (activeExpr.isBlank()) "Expression cannot be empty"
-                        else (ExpressionEngine.parseRelation(activeExpr) as? RelationParseResult.Error)?.message
+                    val editValidationError = remember(activeExpr, isSurface3D) {
+                        if (activeExpr.isBlank()) {
+                            "Expression cannot be empty"
+                        } else {
+                            val checkExpr = if (isSurface3D) {
+                                activeExpr.trim().replace(Regex("^z\\s*=\\s*", RegexOption.IGNORE_CASE), "")
+                            } else {
+                                activeExpr
+                            }
+                            (ExpressionEngine.parseRelation(checkExpr) as? RelationParseResult.Error)?.message
+                        }
                     }
-                    val formattedDisplay = remember(activeExpr) {
+                    val formattedDisplay = remember(activeExpr, selectedCandidate) {
                         val trimmed = activeExpr.trim()
                         if (trimmed.contains("=") || trimmed.contains("<") || trimmed.contains(">")) {
                             trimmed
@@ -590,6 +647,16 @@ fun EquationScannerOverlay(
                             "f(x) = ${trimmed.ifEmpty { "…" }}"
                         }
                     }
+                    val kindBadgeText = remember(selectedCandidate) {
+                        if (selectedCandidate == null) {
+                            null
+                        } else if (selectedCandidate.kind == ScannedEquationKind.PHYSICS && !selectedCandidate.category.isNullOrBlank()) {
+                            "${selectedCandidate.kind.badge} · ${selectedCandidate.category}"
+                        } else {
+                            selectedCandidate.kind.badge
+                        }
+                    }
+                    var showRawOcr by remember(scannerState.rawRecognizedText) { mutableStateOf(false) }
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -623,12 +690,48 @@ fun EquationScannerOverlay(
                                         style = MaterialTheme.typography.labelLarge,
                                         color = DarkPrimary,
                                     )
+                                    if (kindBadgeText != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = DarkPrimaryContainer.copy(alpha = 0.24f),
+                                            modifier = Modifier
+                                                .border(1.dp, DarkPrimary.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                                                .testTag("scanner_kind_badge"),
+                                        ) {
+                                            Text(
+                                                text = kindBadgeText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DarkPrimary,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
                                 }
                                 Text(
-                                    text = "${scannerState.selectedCandidate?.confidencePercent ?: 96}% confidence",
+                                    text = "${selectedCandidate?.confidencePercent ?: 96}%",
                                     style = MonoSmallStyle,
                                     color = DarkOnSurfaceVariant,
                                 )
+                            }
+
+                            // Variable mapping hint for physics / universal formulas
+                            if (!selectedCandidate?.variableMappingNote.isNullOrBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = DarkSurfaceContainerLow,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, DarkPrimary.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                        .testTag("scanner_mapping_note"),
+                                ) {
+                                    Text(
+                                        text = "Mapped: ${selectedCandidate.variableMappingNote}",
+                                        style = MonoSmallStyle,
+                                        color = DarkPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
 
                             // Multi-Equation Picker (when OCR finds multiple equations on a book page)
@@ -661,13 +764,24 @@ fun EquationScannerOverlay(
                                                     .clickable(role = Role.Button) { onSelectCandidate(idx) }
                                                     .testTag("scanner_candidate_$idx"),
                                             ) {
-                                                Text(
-                                                    text = formatMathAnnotatedString(candidate.expression),
-                                                    style = MonoSmallStyle,
-                                                    color = if (selected) LightOnPrimary else DarkOnSurface,
-                                                    maxLines = 1,
+                                                Row(
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                )
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = candidate.kind.badge,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (selected) LightOnPrimary.copy(alpha = 0.85f) else DarkPrimary,
+                                                        maxLines = 1,
+                                                    )
+                                                    Text(
+                                                        text = formatMathAnnotatedString(candidate.expression),
+                                                        style = MonoSmallStyle,
+                                                        color = if (selected) LightOnPrimary else DarkOnSurface,
+                                                        maxLines = 1,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -686,6 +800,19 @@ fun EquationScannerOverlay(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
+                                    if (selectedCandidate != null &&
+                                        selectedCandidate.displayExpression.isNotBlank() &&
+                                        selectedCandidate.displayExpression.replace(" ", "") !=
+                                            activeExpr.replace(" ", "")
+                                    ) {
+                                        Text(
+                                            text = "Scanned: ${selectedCandidate.displayExpression}",
+                                            style = MonoSmallStyle,
+                                            color = DarkOnSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     Text(
                                         text = formatMathAnnotatedString(formattedDisplay),
                                         style = MonoMediumStyle,
@@ -724,7 +851,45 @@ fun EquationScannerOverlay(
                                 )
                             }
 
-                            // Primary Action Row: Retake + Plot/Insert
+                            // Collapsible raw OCR text preview
+                            if (scannerState.rawRecognizedText.isNotBlank()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = DarkSurfaceContainerLow,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(role = Role.Button) { showRawOcr = !showRawOcr }
+                                            .testTag("scanner_raw_ocr_toggle"),
+                                    ) {
+                                        Text(
+                                            text = if (showRawOcr) "Hide Raw OCR" else "View Raw OCR",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DarkOnSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                    if (showRawOcr) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = DarkSurfaceContainerLowest,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .border(1.dp, DarkOutlineVariant, RoundedCornerShape(8.dp)),
+                                        ) {
+                                            Text(
+                                                text = scannerState.rawRecognizedText,
+                                                style = MonoSmallStyle,
+                                                color = DarkOnSurfaceVariant,
+                                                modifier = Modifier.padding(10.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Primary Action Row: Retake + Plot/Insert (or Open in 3D Studio)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -760,7 +925,7 @@ fun EquationScannerOverlay(
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(999.dp))
                                         .clickable(role = Role.Button, enabled = editValidationError == null) {
-                                            onApplyEquation(false)
+                                            if (isSurface3D) onOpenIn3D() else onApplyEquation(false)
                                         }
                                         .testTag("scanner_apply_button"),
                                 ) {
@@ -770,10 +935,11 @@ fun EquationScannerOverlay(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = if (scannerState.target == ScannerTarget.HOME_TO_STUDIO) {
-                                                stringResource(R.string.scanner_plot_studio)
-                                            } else {
-                                                stringResource(R.string.scanner_insert_plot)
+                                            text = when {
+                                                isSurface3D -> "Open in 3D Studio"
+                                                scannerState.target == ScannerTarget.HOME_TO_STUDIO ->
+                                                    stringResource(R.string.scanner_plot_studio)
+                                                else -> stringResource(R.string.scanner_insert_plot)
                                             },
                                             style = MaterialTheme.typography.labelLarge,
                                             color = LightOnPrimary,
@@ -788,7 +954,7 @@ fun EquationScannerOverlay(
                                 }
                             }
 
-                            if (scannerState.target == ScannerTarget.ACTIVE_STUDIO_CURVE) {
+                            if (scannerState.target == ScannerTarget.ACTIVE_STUDIO_CURVE && !isSurface3D) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
                                     color = DarkSurfaceContainerLow,

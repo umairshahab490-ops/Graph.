@@ -336,22 +336,54 @@ object ExpressionEngine {
         data object Comma : Token
     }
 
+    private fun normalizeTrigPowers(input: String): String {
+        var s = input
+        // Inverse trig powers: sin^-1(x), sin^(-1)(x) -> asin(x)
+        s = s.replace(
+            Regex("\\b(sin|cos|tan)\\s*\\^\\s*\\(?\\s*-\\s*1\\s*\\)?\\s*\\(([^()]+)\\)", RegexOption.IGNORE_CASE),
+        ) { m -> "a${m.groupValues[1].lowercase()}(${m.groupValues[2]})" }
+        // Standard trig/hyperbolic positive integer powers: sin^2(x) -> (sin(x))^2, sin^2 x -> (sin(x))^2
+        s = s.replace(
+            Regex("\\b(sin|cos|tan|csc|sec|cot|sinh|cosh|tanh)\\s*\\^\\s*\\(?([0-9]+)\\)?\\s*\\(([^()]+)\\)", RegexOption.IGNORE_CASE),
+        ) { m -> "(${m.groupValues[1].lowercase()}(${m.groupValues[3]}))^${m.groupValues[2]}" }
+        s = s.replace(
+            Regex("\\b(sin|cos|tan|csc|sec|cot|sinh|cosh|tanh)\\s*\\^\\s*\\(?([0-9]+)\\)?\\s*([a-zA-Z])\\b", RegexOption.IGNORE_CASE),
+        ) { m -> "(${m.groupValues[1].lowercase()}(${m.groupValues[3]}))^${m.groupValues[2]}" }
+        return s
+    }
+
     private fun normalizeSymbols(raw: String): String {
-        return raw.trim()
+        val base = raw.trim()
             .replace("×", "*")
             .replace("·", "*")
+            .replace("•", "*")
             .replace("÷", "/")
             .replace("−", "-")
             .replace("–", "-")
+            .replace("—", "-")
             .replace("≤", "<=")
+            .replace("≦", "<=")
+            .replace("⩽", "<=")
             .replace("≥", ">=")
+            .replace("≧", ">=")
+            .replace("⩾", ">=")
+            .replace("＜", "<")
+            .replace("＞", ">")
             .replace("π", "pi")
             .replace("θ", "theta")
             .replace("v₀", "v0")
+            .replace("V₀", "v0")
+            .replace("½", "0.5")
+            .replace("¼", "0.25")
+            .replace("¾", "0.75")
+            .replace("∛(", "cbrt(")
+            .replace(Regex("∛([a-zA-Z0-9_.]+)"), "cbrt($1)")
             .replace("√(", "sqrt(")
             .replace("√", "sqrt")
             .replace("²", "^2")
             .replace("³", "^3")
+            .replace("⁴", "^4")
+        return normalizeTrigPowers(base)
     }
 
     fun normalizeInput(raw: String): String {
@@ -398,11 +430,25 @@ object ExpressionEngine {
 
         val ineqMatch = Regex("^(.*?)(<=|>=|<|>)(.*)$").matchEntire(s)
         if (ineqMatch != null) {
-            val lhs = ineqMatch.groupValues[1].trim()
+            var lhs = ineqMatch.groupValues[1].trim()
             val opStr = ineqMatch.groupValues[2]
             val rhs = ineqMatch.groupValues[3].trim()
             if (lhs.isEmpty() || rhs.isEmpty()) {
                 return RelationParseResult.Error("Incomplete inequality")
+            }
+            // Reject chained inequalities here; EquationScannerEngine splits them cleanly.
+            if (rhs.contains("<") || rhs.contains(">")) {
+                return RelationParseResult.Error("Enter one inequality per curve")
+            }
+            // Support f(x) <= ..., g(x) >= ..., h(x) < ..., p(x) > ... as y-inequalities
+            // and z / f(x,y) / g(x,y) inequalities as 3D surface relations.
+            if (Regex("^[fghpqr]\\s*\\(\\s*x\\s*\\)$", RegexOption.IGNORE_CASE).matches(lhs)) {
+                lhs = "y"
+            } else if (Regex("^(z|[fg]\\s*\\(\\s*x\\s*,\\s*y\\s*\\))$", RegexOption.IGNORE_CASE).matches(lhs)) {
+                return when (val compiled = parsePureExpression(rhs)) {
+                    is ParseResult.Success -> RelationParseResult.Success(ParsedRelation.ZOfXY(compiled.expression))
+                    is ParseResult.Error -> RelationParseResult.Error(compiled.message)
+                }
             }
             val op = when (opStr) {
                 "<" -> InequalityOp.LT

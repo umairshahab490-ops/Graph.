@@ -388,6 +388,7 @@ fun GraphLabApp(
                 onSelectCandidate = viewModel::selectScannedCandidate,
                 onUpdateEditedExpression = viewModel::updateScannedExpression,
                 onApplyEquation = viewModel::applyScannedEquation,
+                onOpenIn3D = viewModel::openScannedIn3DStudio,
             )
         }
     }

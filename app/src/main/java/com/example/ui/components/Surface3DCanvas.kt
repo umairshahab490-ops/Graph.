@@ -5,8 +5,11 @@ import androidx.compose.runtime.getValue
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
 import com.example.math.Render3DStyle
 import com.example.ui.theme.GraphLabThemeExtras
@@ -78,29 +82,55 @@ fun Surface3DCanvas(
     val latestOnOrbitChange by rememberUpdatedState(onOrbitChange)
     val latestOnZoomChange by rememberUpdatedState(onZoomChange)
 
-    val gestureModifier = if (onZoomChange != null) {
-        Modifier.pointerInput(Unit) {
-            detectTransformGestures { _, pan, zoomFactor, _ ->
-                if (abs(pan.x) > 0.2f || abs(pan.y) > 0.2f) {
-                    val nextAz = ((latestAzimuth - pan.x * 0.45f) % 360f + 360f) % 360f
-                    val nextEl = (latestElevation + pan.y * 0.35f).coerceIn(-85f, 85f)
-                    latestOnOrbitChange(nextAz, nextEl)
-                }
-                if (abs(zoomFactor - 1f) > 0.005f) {
-                    latestOnZoomChange?.invoke((latestZoom * zoomFactor).coerceIn(0.55f, 2.4f))
-                }
+    val gestureModifier = Modifier
+        .pointerInput(onZoomChange != null) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                var multiTouch = false
+                do {
+                    val event = awaitPointerEvent()
+                    val pressed = event.changes.filter { it.pressed }
+                    if (pressed.size >= 2) {
+                        multiTouch = true
+                        if (pressed.all { it.previousPressed }) {
+                            val pan = event.calculatePan()
+                            val zoomFactor = event.calculateZoom()
+                            if (abs(pan.x) > 0.1f || abs(pan.y) > 0.1f) {
+                                val nextAz = ((latestAzimuth - pan.x * 0.45f) % 360f + 360f) % 360f
+                                val nextEl = (latestElevation + pan.y * 0.35f).coerceIn(-85f, 85f)
+                                latestOnOrbitChange(nextAz, nextEl)
+                            }
+                            if (zoomFactor.isFinite() && zoomFactor > 0f && abs(zoomFactor - 1f) > 0.001f) {
+                                latestOnZoomChange?.invoke(
+                                    (latestZoom * zoomFactor).coerceIn(GRAPH_3D_MIN_ZOOM, GRAPH_3D_MAX_ZOOM)
+                                )
+                            }
+                        }
+                        event.changes.forEach { it.consume() }
+                    } else if (pressed.size == 1 && !multiTouch) {
+                        val change = pressed.first()
+                        val dragAmount = change.positionChange()
+                        if (dragAmount.x != 0f || dragAmount.y != 0f) {
+                            change.consume()
+                            val nextAz = ((latestAzimuth - dragAmount.x * 0.45f) % 360f + 360f) % 360f
+                            val nextEl = (latestElevation + dragAmount.y * 0.35f).coerceIn(-85f, 85f)
+                            latestOnOrbitChange(nextAz, nextEl)
+                        }
+                    }
+                } while (event.changes.any { it.pressed })
             }
         }
-    } else {
-        Modifier.pointerInput(Unit) {
-            detectDragGestures { change, dragAmount ->
-                change.consume()
-                val nextAz = ((latestAzimuth - dragAmount.x * 0.45f) % 360f + 360f) % 360f
-                val nextEl = (latestElevation + dragAmount.y * 0.35f).coerceIn(-85f, 85f)
-                latestOnOrbitChange(nextAz, nextEl)
+        .then(
+            if (onZoomChange != null) {
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = { latestOnZoomChange?.invoke(1.0f) },
+                    )
+                }
+            } else {
+                Modifier
             }
-        }
-    }
+        )
 
     Canvas(modifier = modifier.then(gestureModifier)) {
         val w = size.width

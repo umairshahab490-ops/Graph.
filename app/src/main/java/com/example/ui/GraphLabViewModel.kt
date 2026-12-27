@@ -450,8 +450,8 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 viewport = viewport.copy(
-                    xSpan = viewport.xSpan.coerceIn(0.4, 1000.0),
-                    ySpan = viewport.ySpan.coerceIn(0.4, 1000.0),
+                    xSpan = viewport.xSpan.coerceIn(0.05, 2000.0),
+                    ySpan = viewport.ySpan.coerceIn(0.05, 2000.0),
                 )
             )
         }
@@ -462,8 +462,8 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
             val v = state.viewport
             state.copy(
                 viewport = v.copy(
-                    xSpan = (v.xSpan * factor).coerceIn(0.4, 1000.0),
-                    ySpan = (v.ySpan * factor).coerceIn(0.4, 1000.0),
+                    xSpan = (v.xSpan * factor).coerceIn(0.05, 2000.0),
+                    ySpan = (v.ySpan * factor).coerceIn(0.05, 2000.0),
                 )
             )
         }
@@ -796,8 +796,8 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 unifiedViewport2D = viewport.copy(
-                    xSpan = viewport.xSpan.coerceIn(0.6, 500.0),
-                    ySpan = viewport.ySpan.coerceIn(0.6, 500.0),
+                    xSpan = viewport.xSpan.coerceIn(0.05, 2000.0),
+                    ySpan = viewport.ySpan.coerceIn(0.05, 2000.0),
                 )
             )
         }
@@ -808,7 +808,7 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setUnifiedZoom3D(zoom: Float) {
-        _uiState.update { it.copy(unifiedZoom3D = zoom.coerceIn(0.55f, 2.4f)) }
+        _uiState.update { it.copy(unifiedZoom3D = zoom.coerceIn(0.4f, 3.5f)) }
     }
 
     fun toggleUnifiedWireframe() {
@@ -842,7 +842,7 @@ class GraphLabViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setEditorZoom3D(zoom: Float) {
-        _uiState.update { it.copy(editorZoom3D = zoom.coerceIn(0.55f, 2.2f)) }
+        _uiState.update { it.copy(editorZoom3D = zoom.coerceIn(0.4f, 3.5f)) }
     }
 
     fun loadEditor3DSample() {

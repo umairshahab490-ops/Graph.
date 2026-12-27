@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.focusable
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -535,14 +536,26 @@ fun InteractiveGraphCanvas(
                         var travel = Offset.Zero
                         var active = false
                         var multiTouch = false
+                        var prevCentroid = Offset.Unspecified
                         do {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.size >= 2) {
-                                // Two fingers always zoom and pan, with trace on or off.
+                                // Two fingers ALWAYS focal-point zoom and pan, with trace on or off.
                                 multiTouch = true
-                                view = view.transformed(event.calculatePan(), event.calculateZoom(), size.width, size.height)
-                                latestOnViewportChange(view)
+                                val newCentroid = event.calculateCentroid(useCurrent = true)
+                                if (pressed.all { it.previousPressed } && prevCentroid != Offset.Unspecified && newCentroid != Offset.Unspecified) {
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    val shouldUpdate = (zoom.isFinite() && zoom > 0f && abs(zoom - 1f) > 0.0005f) ||
+                                        pan.getDistance() > 0.1f ||
+                                        (newCentroid - prevCentroid).getDistance() > 0.1f
+                                    if (shouldUpdate) {
+                                        view = view.transformedAround(prevCentroid, newCentroid, zoom, size.width, size.height)
+                                        latestOnViewportChange(view)
+                                    }
+                                }
+                                prevCentroid = newCentroid
                                 event.changes.forEach { it.consume() }
                             } else if (pressed.size == 1 && !multiTouch) {
                                 val change = pressed.first()
@@ -558,7 +571,12 @@ fun InteractiveGraphCanvas(
                                         val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                                         latestOnTraceXChange(view.xMin + frac * view.xSpan)
                                     } else {
-                                        view = view.transformed(delta, 1f, size.width, size.height)
+                                        view = view.panByPixels(
+                                            panX = delta.x.toDouble(),
+                                            panY = delta.y.toDouble(),
+                                            canvasWidth = size.width.toDouble(),
+                                            canvasHeight = size.height.toDouble(),
+                                        )
                                         latestOnViewportChange(view)
                                     }
                                     change.consume()
@@ -568,12 +586,24 @@ fun InteractiveGraphCanvas(
                     }
                 }
                 .pointerInput(traceEnabled) {
-                    detectTapGestures { offset ->
-                        if (traceEnabled) {
-                            val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            latestOnTraceXChange(latestViewport.xMin + frac * latestViewport.xSpan)
-                        }
-                    }
+                    detectTapGestures(
+                        onTap = { offset ->
+                            if (traceEnabled) {
+                                val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                latestOnTraceXChange(latestViewport.xMin + frac * latestViewport.xSpan)
+                            }
+                        },
+                        onDoubleTap = { offset ->
+                            val zoomed = latestViewport.transformedAround(
+                                oldCentroid = offset,
+                                newCentroid = offset,
+                                zoom = 2.0f,
+                                width = size.width,
+                                height = size.height,
+                            )
+                            latestOnViewportChange(zoomed)
+                        },
+                    )
                 },
         ) {
             val w = size.width
@@ -815,7 +845,7 @@ fun InteractiveGraphCanvas(
                 .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(999.dp)),
         ) {
             Text(
-                text = if (traceEnabled) "Drag to trace · $angleMode" else "Pinch/drag to pan · $angleMode",
+                text = if (traceEnabled) "Drag trace · Pinch zoom · $angleMode" else "Pinch zoom · Drag pan · $angleMode",
                 style = MonoSmallStyle,
                 color = colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -872,15 +902,4 @@ fun InteractiveGraphCanvas(
             }
         }
     }
-}
-
-private fun GraphViewport.transformed(pan: Offset, zoom: Float, width: Int, height: Int): GraphViewport {
-    val newXSpan = (xSpan / zoom).coerceIn(0.4, 1000.0)
-    val newYSpan = (ySpan / zoom).coerceIn(0.4, 1000.0)
-    return GraphViewport(
-        centerX = centerX - (pan.x / width.toFloat()) * newXSpan,
-        centerY = centerY + (pan.y / height.toFloat()) * newYSpan,
-        xSpan = newXSpan,
-        ySpan = newYSpan,
-    )
 }

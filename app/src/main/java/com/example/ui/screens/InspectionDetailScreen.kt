@@ -31,7 +31,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +59,8 @@ import com.example.math.ParseResult
 import com.example.math.PlotCurve
 import com.example.ui.components.NumberFormatToggle
 import com.example.ui.components.formatMathAnnotatedString
+import com.example.ui.components.pinchZoomPan
+import com.example.ui.components.transformedAround
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
@@ -288,6 +293,20 @@ fun InspectionDetailScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            val baseSpanX = if (angleMode == AngleMode.DEG) 120.0 else 4.2
+                            val baseSpanY = 2.6
+                            val baseCenterY = if (fxVal.isFinite()) fxVal else 0.0
+                            val defaultInspectionViewport = remember(clampedTraceX, baseCenterY, baseSpanX, baseSpanY) {
+                                GraphViewport(
+                                    centerX = clampedTraceX,
+                                    centerY = baseCenterY,
+                                    xSpan = baseSpanX,
+                                    ySpan = baseSpanY,
+                                )
+                            }
+                            var customInspectionViewport by remember(angleMode) { mutableStateOf<GraphViewport?>(null) }
+                            val activeViewport = customInspectionViewport ?: defaultInspectionViewport
+                            val isInspectionZoomed = customInspectionViewport != null
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -299,6 +318,18 @@ fun InspectionDetailScreen(
                                 Canvas(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .pinchZoomPan(
+                                            viewport = activeViewport,
+                                            onViewportChange = { customInspectionViewport = it },
+                                            allowSingleFingerPan = { isInspectionZoomed },
+                                            onDoubleTap = { tapOffset, w, h ->
+                                                customInspectionViewport = if (isInspectionZoomed && activeViewport.xSpan < baseSpanX * 0.7) {
+                                                    null
+                                                } else {
+                                                    activeViewport.transformedAround(tapOffset, tapOffset, 2.0f, w, h)
+                                                }
+                                            },
+                                        )
                                         .testTag("inspection_zoom_canvas"),
                                 ) {
                                     val w = size.width
@@ -316,13 +347,10 @@ fun InspectionDetailScreen(
                                         drawLine(extras.gridLine, Offset(0f, gy), Offset(w, gy), gridStroke)
                                     }
 
-                                    val centerY = if (fxVal.isFinite()) fxVal else 0.0
-                                    val spanX = if (angleMode == AngleMode.DEG) 120.0 else 4.2
-                                    val spanY = 2.6
-                                    val xMin = clampedTraceX - spanX / 2.0
-                                    val xMax = clampedTraceX + spanX / 2.0
-                                    val yMin = centerY - spanY / 2.0
-                                    val yMax = centerY + spanY / 2.0
+                                    val xMin = activeViewport.xMin
+                                    val xMax = activeViewport.xMax
+                                    val yMin = activeViewport.yMin
+                                    val yMax = activeViewport.yMax
 
                                     fun sx(xv: Double) = (((xv - xMin) / (xMax - xMin)) * w).toFloat()
                                     fun sy(yv: Double) = (h - ((yv - yMin) / (yMax - yMin)) * h).toFloat()
@@ -437,6 +465,29 @@ fun InspectionDetailScreen(
                                             text = "Tangent & Point",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+
+                                if (isInspectionZoomed) {
+                                    val zoomRatio = ((baseSpanX / activeViewport.xSpan) * 10).toInt() / 10f
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = extras.surfaceContainerLowest.copy(alpha = 0.94f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(10.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .border(1.dp, colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable(role = Role.Button) { customInspectionViewport = null }
+                                            .testTag("inspection_zoom_reset"),
+                                    ) {
+                                        Text(
+                                            text = "Reset ${zoomRatio}×",
+                                            style = MonoSmallStyle,
+                                            color = colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         )
                                     }
                                 }

@@ -63,6 +63,8 @@ import com.example.math.AngleMode
 import com.example.math.GraphViewport
 import com.example.math.LessonItem
 import com.example.ui.components.MiniGraphPreview
+import com.example.ui.components.pinchZoomPan
+import com.example.ui.components.transformedAround
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoSmallStyle
 
@@ -221,6 +223,11 @@ fun LearnScreen(
                             }
 
                             // Mini Illustration Canvas matching Stitch learn_985e8ae9.html
+                            val defaultLearnViewport = remember {
+                                GraphViewport(centerX = 1.25, centerY = 2.0, xSpan = 7.5, ySpan = 14.0)
+                            }
+                            var learnViewport by remember { mutableStateOf(defaultLearnViewport) }
+                            val isLearnZoomed = learnViewport != defaultLearnViewport
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -229,7 +236,22 @@ fun LearnScreen(
                                     .background(extras.surfaceContainerLow)
                                     .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
                             ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .pinchZoomPan(
+                                            viewport = learnViewport,
+                                            onViewportChange = { learnViewport = it },
+                                            allowSingleFingerPan = { isLearnZoomed },
+                                            onDoubleTap = { tapOffset, w, h ->
+                                                learnViewport = if (isLearnZoomed) {
+                                                    defaultLearnViewport
+                                                } else {
+                                                    learnViewport.transformedAround(tapOffset, tapOffset, 2.0f, w, h)
+                                                }
+                                            },
+                                        ),
+                                ) {
                                     val w = size.width
                                     val h = size.height
                                     if (w <= 0f || h <= 0f) return@Canvas
@@ -246,8 +268,8 @@ fun LearnScreen(
                                     }
 
                                     fun toPx(wx: Double, wy: Double): Offset = Offset(
-                                        x = (((wx + 2.5) / 7.5) * w).toFloat(),
-                                        y = (h - ((wy + 5.0) / 14.0) * h).toFloat(),
+                                        x = (((wx - learnViewport.xMin) / learnViewport.xSpan) * w).toFloat(),
+                                        y = (h - ((wy - learnViewport.yMin) / learnViewport.ySpan) * h).toFloat(),
                                     )
 
                                     // Axes
@@ -257,8 +279,8 @@ fun LearnScreen(
 
                                     // Parabola f(x) = x^2 - 2x - 3
                                     val path = Path()
-                                    for (i in 0..100) {
-                                        val wx = -2.2 + (i / 100.0) * 6.8
+                                    for (i in 0..120) {
+                                        val wx = learnViewport.xMin + (i / 120.0) * learnViewport.xSpan
                                         val wy = wx * wx - 2.0 * wx - 3.0
                                         val p = toPx(wx, wy)
                                         if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)

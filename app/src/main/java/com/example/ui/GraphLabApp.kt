@@ -209,6 +209,7 @@ fun GraphLabApp(
                         onSliceYChange = viewModel::setUnifiedSliceY,
                         onParamAChange = viewModel::setUnifiedParamA,
                         onTraceXChange = viewModel::setUnifiedTraceX,
+                        onViewport2DChange = viewModel::updateUnifiedViewport2D,
                         onOrbitChange = viewModel::setUnifiedOrbit,
                         onZoom3DChange = viewModel::setUnifiedZoom3D,
                         onToggleWireframe = viewModel::toggleUnifiedWireframe,

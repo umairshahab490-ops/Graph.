@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.math.AngleMode
 import com.example.math.ExpressionEngine
+import com.example.math.GraphViewport
 import com.example.math.ParsedRelation
 import com.example.math.PhysicsCurriculumCatalog
 import com.example.math.PhysicsFormulaCategory
@@ -76,6 +77,8 @@ fun PhysicsFormulaGrapherCard(
 
     var azimuthDeg by remember { mutableFloatStateOf(36f) }
     var elevationDeg by remember { mutableFloatStateOf(24f) }
+    var zoom3D by remember { mutableFloatStateOf(1.0f) }
+    var customViewport2D by remember(committedFormula) { mutableStateOf<GraphViewport?>(null) }
 
     val parsedRelation = remember(committedFormula) {
         ExpressionEngine.parseRelation(committedFormula)
@@ -459,6 +462,48 @@ fun PhysicsFormulaGrapherCard(
         ) {
             Column {
                 if (viewMode != ViewDimensionMode.MODE_3D) {
+                    val autoViewport2D = remember(compiledExpr, velocityMps, thetaRad, gravityMps2) {
+                        val xMinAuto = -4.0
+                        val xMaxAuto = 4.0
+                        var yMinAuto = Double.POSITIVE_INFINITY
+                        var yMaxAuto = Double.NEGATIVE_INFINITY
+                        if (compiledExpr != null) {
+                            for (i in 0..80) {
+                                val xv = xMinAuto + (xMaxAuto - xMinAuto) * (i.toDouble() / 80)
+                                val yv = compiledExpr.evaluate(
+                                    x = xv,
+                                    angleMode = AngleMode.RAD,
+                                    y = 0.0,
+                                    v0 = velocityMps.toDouble(),
+                                    theta = thetaRad,
+                                    g = gravityMps2,
+                                )
+                                if (yv.isFinite()) {
+                                    if (yv < yMinAuto) yMinAuto = yv
+                                    if (yv > yMaxAuto) yMaxAuto = yv
+                                }
+                            }
+                        }
+                        if (!yMinAuto.isFinite() || !yMaxAuto.isFinite()) {
+                            yMinAuto = -2.0
+                            yMaxAuto = 2.0
+                        }
+                        if (abs(yMaxAuto - yMinAuto) < 1e-3) {
+                            yMinAuto -= 1.0
+                            yMaxAuto += 1.0
+                        } else {
+                            val pad = (yMaxAuto - yMinAuto) * 0.16
+                            yMinAuto -= pad
+                            yMaxAuto += pad
+                        }
+                        GraphViewport(
+                            centerX = (xMinAuto + xMaxAuto) * 0.5,
+                            centerY = (yMinAuto + yMaxAuto) * 0.5,
+                            xSpan = xMaxAuto - xMinAuto,
+                            ySpan = yMaxAuto - yMinAuto,
+                        )
+                    }
+                    val activeViewport2D = customViewport2D ?: autoViewport2D
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -468,6 +513,18 @@ fun PhysicsFormulaGrapherCard(
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .pinchZoomPan(
+                                    viewport = activeViewport2D,
+                                    onViewportChange = { customViewport2D = it },
+                                    allowSingleFingerPan = { customViewport2D != null },
+                                    onDoubleTap = { tapOffset, w, h ->
+                                        customViewport2D = if (customViewport2D != null && activeViewport2D.xSpan < autoViewport2D.xSpan * 0.7) {
+                                            null
+                                        } else {
+                                            activeViewport2D.transformedAround(tapOffset, tapOffset, 2.0f, w, h)
+                                        }
+                                    },
+                                )
                                 .testTag("physics_formula_2d_canvas"),
                         ) {
                             val w = size.width
@@ -484,13 +541,13 @@ fun PhysicsFormulaGrapherCard(
                             }
 
                             val compiled = compiledExpr ?: return@Canvas
-                            val xMin = -4.0
-                            val xMax = 4.0
+                            val xMin = activeViewport2D.xMin
+                            val xMax = activeViewport2D.xMax
+                            val yMin = activeViewport2D.yMin
+                            val yMax = activeViewport2D.yMax
                             val sampleCount = 120
                             val xs = DoubleArray(sampleCount + 1)
                             val ys = DoubleArray(sampleCount + 1)
-                            var yMin = Double.POSITIVE_INFINITY
-                            var yMax = Double.NEGATIVE_INFINITY
                             for (i in 0..sampleCount) {
                                 val xv = xMin + (xMax - xMin) * (i.toDouble() / sampleCount)
                                 val yv = compiled.evaluate(
@@ -503,22 +560,6 @@ fun PhysicsFormulaGrapherCard(
                                 )
                                 xs[i] = xv
                                 ys[i] = yv
-                                if (yv.isFinite()) {
-                                    if (yv < yMin) yMin = yv
-                                    if (yv > yMax) yMax = yv
-                                }
-                            }
-                            if (!yMin.isFinite() || !yMax.isFinite()) {
-                                yMin = -2.0
-                                yMax = 2.0
-                            }
-                            if (abs(yMax - yMin) < 1e-3) {
-                                yMin -= 1.0
-                                yMax += 1.0
-                            } else {
-                                val pad = (yMax - yMin) * 0.16
-                                yMin -= pad
-                                yMax += pad
                             }
 
                             fun sx(xv: Double) = (((xv - xMin) / (xMax - xMin)) * w).toFloat()
@@ -590,10 +631,20 @@ fun PhysicsFormulaGrapherCard(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(10.dp)
+                                .then(
+                                    if (customViewport2D != null) {
+                                        Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable(role = Role.Button) { customViewport2D = null }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp)),
                         ) {
                             Text(
-                                text = "R²",
+                                text = if (customViewport2D != null) "Reset" else "R² · Pinch",
                                 style = MonoSmallStyle,
                                 color = colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -626,12 +677,13 @@ fun PhysicsFormulaGrapherCard(
                             },
                             azimuthDeg = azimuthDeg,
                             elevationDeg = elevationDeg,
-                            zoom = 1.0f,
+                            zoom = zoom3D,
                             renderStyle = Render3DStyle.SHADED,
                             onOrbitChange = { az, el ->
                                 azimuthDeg = az
                                 elevationDeg = el
                             },
+                            onZoomChange = { zoom3D = it },
                             sliceY = 0.0,
                             domainRadius = 4.0,
                             gridResolution = 18,
@@ -677,7 +729,7 @@ fun PhysicsFormulaGrapherCard(
                                 .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(999.dp)),
                         ) {
                             Text(
-                                text = "R³ Drag",
+                                text = "R³ · Pinch",
                                 style = MonoSmallStyle,
                                 color = colorScheme.tertiary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

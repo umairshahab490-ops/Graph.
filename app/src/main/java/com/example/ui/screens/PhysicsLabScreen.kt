@@ -47,6 +47,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -63,6 +64,8 @@ import com.example.math.PhysicsMode
 import com.example.math.UnitSystem
 import com.example.ui.components.NumberFormatToggle
 import com.example.ui.components.PhysicsFormulaGrapherCard
+import com.example.ui.components.PlotZoomState
+import com.example.ui.components.plotPinchZoomPan
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
@@ -343,35 +346,45 @@ fun PhysicsLabScreen(
                         }
                         HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
 
+                        var simPlotZoom by remember(mode) { mutableStateOf(PlotZoomState()) }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(216.dp)
-                                .background(extras.surfaceContainerLow),
+                                .clipToBounds()
+                                .background(extras.surfaceContainerLow)
+                                .plotPinchZoomPan(
+                                    state = simPlotZoom,
+                                    onStateChange = { simPlotZoom = it },
+                                ),
                         ) {
                             if (mode == PhysicsMode.PROJECTILE) {
                                 Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp)) {
                                     val w = size.width
                                     val h = size.height
+                                    val z = simPlotZoom.zoom
+                                    val pxOff = simPlotZoom.panX
+                                    val pyOff = simPlotZoom.panY
                                     // Subtle grid
                                     for (i in 1..5) {
-                                        val gx = w * (i / 5f)
+                                        val gx = pxOff + w * (i / 5f) * z
                                         drawLine(extras.gridLine, Offset(gx, 0f), Offset(gx, h), 1.dp.toPx())
                                     }
                                     for (j in 1..3) {
-                                        val gy = h * (j / 4f)
+                                        val gy = pyOff + h * (j / 4f) * z
                                         drawLine(extras.gridLine, Offset(0f, gy), Offset(w, gy), 1.dp.toPx())
                                     }
                                     // Ground
-                                    drawLine(extras.axisLine, Offset(0f, h), Offset(w, h), 1.5.dp.toPx())
+                                    val groundY = pyOff + h * z
+                                    drawLine(extras.axisLine, Offset(0f, groundY), Offset(w, groundY), 1.5.dp.toPx())
 
                                     val maxWorldX = max(rangeM * 1.08, 40.0)
                                     val maxWorldY = max(maxHeightM * 1.2, 15.0)
                                     val scale = minOf(w / maxWorldX, h / maxWorldY)
 
                                     fun toPx(wx: Double, wy: Double): Offset = Offset(
-                                        x = (wx * scale).toFloat(),
-                                        y = (h - wy * scale).toFloat(),
+                                        x = pxOff + (wx * scale).toFloat() * z,
+                                        y = pyOff + (h - wy * scale).toFloat() * z,
                                     )
 
                                     // Full predicted dashed trajectory
@@ -430,8 +443,16 @@ fun PhysicsLabScreen(
                                 Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp)) {
                                     val w = size.width
                                     val h = size.height
+                                    val z = simPlotZoom.zoom
+                                    val pxOff = simPlotZoom.panX
+                                    val pyOff = simPlotZoom.panY
                                     val midY = h / 2f
-                                    drawLine(extras.axisLine, Offset(0f, midY), Offset(w, midY), 1.3.dp.toPx())
+                                    fun toOscPx(baseX: Float, baseY: Float): Offset = Offset(
+                                        x = pxOff + baseX * z,
+                                        y = pyOff + baseY * z,
+                                    )
+                                    val axisY = pyOff + midY * z
+                                    drawLine(extras.axisLine, Offset(0f, axisY), Offset(w, axisY), 1.3.dp.toPx())
                                     val tMax = 10.0
                                     val yMaxPlot = max(1.0, amplitude * 1.25)
 
@@ -443,18 +464,17 @@ fun PhysicsLabScreen(
                                         val t = tMax * (i.toDouble() / steps)
                                         val env = amplitude * exp(-damping * t)
                                         val xVal = env * cos(omega * t)
-                                        val px = ((t / tMax) * w).toFloat()
-                                        val py = (midY - (xVal / yMaxPlot) * (h * 0.45)).toFloat()
-                                        val pyEnvP = (midY - (env / yMaxPlot) * (h * 0.45)).toFloat()
-                                        val pyEnvN = (midY + (env / yMaxPlot) * (h * 0.45)).toFloat()
+                                        val pWave = toOscPx(((t / tMax) * w).toFloat(), (midY - (xVal / yMaxPlot) * (h * 0.45)).toFloat())
+                                        val pEnvP = toOscPx(((t / tMax) * w).toFloat(), (midY - (env / yMaxPlot) * (h * 0.45)).toFloat())
+                                        val pEnvN = toOscPx(((t / tMax) * w).toFloat(), (midY + (env / yMaxPlot) * (h * 0.45)).toFloat())
                                         if (i == 0) {
-                                            wave.moveTo(px, py)
-                                            envPos.moveTo(px, pyEnvP)
-                                            envNeg.moveTo(px, pyEnvN)
+                                            wave.moveTo(pWave.x, pWave.y)
+                                            envPos.moveTo(pEnvP.x, pEnvP.y)
+                                            envNeg.moveTo(pEnvN.x, pEnvN.y)
                                         } else {
-                                            wave.lineTo(px, py)
-                                            envPos.lineTo(px, pyEnvP)
-                                            envNeg.lineTo(px, pyEnvN)
+                                            wave.lineTo(pWave.x, pWave.y)
+                                            envPos.lineTo(pEnvP.x, pEnvP.y)
+                                            envNeg.lineTo(pEnvN.x, pEnvN.y)
                                         }
                                     }
                                     val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
@@ -464,12 +484,34 @@ fun PhysicsLabScreen(
 
                                     val curT = simTimeSec.coerceIn(0.0, tMax)
                                     val curVal = amplitude * exp(-damping * curT) * cos(omega * curT)
-                                    val dotPt = Offset(
-                                        x = ((curT / tMax) * w).toFloat(),
-                                        y = (midY - (curVal / yMaxPlot) * (h * 0.45)).toFloat(),
+                                    val dotPt = toOscPx(
+                                        ((curT / tMax) * w).toFloat(),
+                                        (midY - (curVal / yMaxPlot) * (h * 0.45)).toFloat(),
                                     )
                                     drawCircle(extras.surfaceContainerLowest, 7.dp.toPx(), dotPt)
                                     drawCircle(colorScheme.tertiary, 4.8.dp.toPx(), dotPt)
+                                }
+                            }
+
+                            if (simPlotZoom.isZoomed) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = extras.surfaceContainerLowest.copy(alpha = 0.94f),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(10.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .border(1.dp, colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(role = Role.Button) { simPlotZoom = PlotZoomState() }
+                                        .testTag("physics_sim_zoom_reset"),
+                                ) {
+                                    Text(
+                                        text = "Reset ${(simPlotZoom.zoom * 10).toInt() / 10f}×",
+                                        style = MonoSmallStyle,
+                                        color = colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
                                 }
                             }
 

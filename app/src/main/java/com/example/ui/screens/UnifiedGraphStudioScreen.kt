@@ -5,7 +5,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +59,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -77,6 +83,7 @@ import com.example.math.ViewDimensionMode
 import com.example.ui.components.NumberFormatToggle
 import com.example.ui.components.Surface3DCanvas
 import com.example.ui.components.formatMathAnnotatedString
+import com.example.ui.components.transformedAround
 import com.example.ui.theme.GraphLabThemeExtras
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
@@ -105,6 +112,7 @@ fun UnifiedGraphStudioScreen(
     onSliceYChange: (Double) -> Unit,
     onParamAChange: (Double) -> Unit,
     onTraceXChange: (Double) -> Unit,
+    onViewport2DChange: (GraphViewport) -> Unit = {},
     onOrbitChange: (Float, Float) -> Unit,
     onZoom3DChange: (Float) -> Unit,
     onToggleWireframe: () -> Unit,
@@ -250,22 +258,73 @@ fun UnifiedGraphStudioScreen(
                             .weight(1f)
                             .background(extras.surfaceContainerLowest),
                     ) {
+                        val latestViewport2D by rememberUpdatedState(viewport2D)
+                        val latestOnViewport2DChange by rememberUpdatedState(onViewport2DChange)
+                        val latestOnTraceXChange by rememberUpdatedState(onTraceXChange)
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("unified_canvas_2d")
-                                .pointerInput(viewport2D.xMin, viewport2D.xSpan) {
-                                    detectTapGestures { offset ->
-                                        val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                        onTraceXChange(viewport2D.xMin + frac * viewport2D.xSpan)
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        var view = latestViewport2D
+                                        var multiTouch = false
+                                        var prevCentroid = Offset.Unspecified
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            val pressed = event.changes.filter { it.pressed }
+                                            if (pressed.size >= 2) {
+                                                multiTouch = true
+                                                val newCentroid = event.calculateCentroid(useCurrent = true)
+                                                if (pressed.all { it.previousPressed } && prevCentroid != Offset.Unspecified && newCentroid != Offset.Unspecified) {
+                                                    val zoom = event.calculateZoom()
+                                                    val pan = event.calculatePan()
+                                                    val shouldUpdate = (zoom.isFinite() && zoom > 0f && abs(zoom - 1f) > 0.0005f) ||
+                                                        pan.getDistance() > 0.1f ||
+                                                        (newCentroid - prevCentroid).getDistance() > 0.1f
+                                                    if (shouldUpdate) {
+                                                        view = view.transformedAround(
+                                                            oldCentroid = prevCentroid,
+                                                            newCentroid = newCentroid,
+                                                            zoom = zoom,
+                                                            width = size.width,
+                                                            height = size.height,
+                                                        )
+                                                        latestOnViewport2DChange(view)
+                                                    }
+                                                }
+                                                prevCentroid = newCentroid
+                                                event.changes.forEach { it.consume() }
+                                            } else if (pressed.size == 1 && !multiTouch) {
+                                                val change = pressed.first()
+                                                val delta = change.positionChange()
+                                                if (abs(delta.x) > abs(delta.y) && abs(delta.x) > 0.5f) {
+                                                    val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                                    latestOnTraceXChange(view.xMin + frac * view.xSpan)
+                                                    change.consume()
+                                                }
+                                            }
+                                        } while (event.changes.any { it.pressed })
                                     }
                                 }
-                                .pointerInput(viewport2D.xMin, viewport2D.xSpan) {
-                                    detectHorizontalDragGestures { change, _ ->
-                                        change.consume()
-                                        val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                        onTraceXChange(viewport2D.xMin + frac * viewport2D.xSpan)
-                                    }
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onTap = { offset ->
+                                            val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                            latestOnTraceXChange(latestViewport2D.xMin + frac * latestViewport2D.xSpan)
+                                        },
+                                        onDoubleTap = { offset ->
+                                            val zoomed = latestViewport2D.transformedAround(
+                                                oldCentroid = offset,
+                                                newCentroid = offset,
+                                                zoom = 2.0f,
+                                                width = size.width,
+                                                height = size.height,
+                                            )
+                                            latestOnViewport2DChange(zoomed)
+                                        },
+                                    )
                                 },
                         ) {
                             val w = size.width
